@@ -3,6 +3,17 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val mapsApiKey = providers.gradleProperty("MAPS_API_KEY")
+    .orElse(providers.environmentVariable("MAPS_API_KEY"))
+    .orElse(providers.provider {
+        rootProject.file("local.properties").takeIf { it.exists() }
+            ?.readLines()
+            ?.firstOrNull { it.startsWith("MAPS_API_KEY=") }
+            ?.substringAfter('=')
+            ?.trim()
+            .orEmpty()
+    })
+
 android {
     namespace = "com.rsps1008.fxxklocation"
     compileSdk = 37
@@ -15,6 +26,7 @@ android {
         versionName = "1.9"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey.get()
     }
 
     buildTypes {
@@ -56,7 +68,7 @@ dependencies {
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.datastore.preferences)
-    implementation(libs.maplibre.android.sdk)
+    implementation(libs.google.maps)
     implementation(libs.play.services.location)
 
     testImplementation(libs.junit)

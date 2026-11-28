@@ -24,22 +24,16 @@
   - Jetpack Compose
   - Android ViewModel
   - DataStore Preferences
-  - MapLibre Native Android SDK
+  - Google Maps SDK for Android
   - Google Play Services Location
 
 ### 地圖套件
 
-- 目前地圖使用 `org.maplibre.gl:android-sdk:13.6.0`
-- 相依設定位置：
-  - `app/build.gradle.kts`
-  - `gradle/libs.versions.toml`
-- 主要使用位置：
-  - `app/src/main/java/com/rsps1008/fxxklocation/ui/screen/MainScreen.kt`
-- 目前使用方式：
-  - 在 Compose `AndroidView` 中包裝 MapLibre 的 `MapView`
-  - 目前改為內嵌的 MapLibre style JSON，底圖來源是 OpenStreetMap raster tiles：`https://tile.openstreetmap.org/{z}/{x}/{y}.png`
-  - 使用現代官方的 `GeoJsonSource` 與 `SymbolLayer` 渲染紅色目標圖釘與藍色當前位置標記（已完全移除已棄用的 Legacy Marker/Annotation API）。
-  - 以地圖點擊事件更新選定座標
+- 目前地圖使用 Google Maps SDK for Android (`com.google.android.gms:play-services-maps:20.0.0`)，版本與相依別名位於 `gradle/libs.versions.toml`。
+- `MainScreen.kt` 以 Compose `AndroidView` 承載 Google Maps `MapView`，使用 Google Maps Marker 顯示紅色目標點與藍色系統目前位置；點擊地圖會更新目標座標。
+- 搜尋仍由既有 Nominatim 流程取得座標，Google 地圖只負責底圖及互動，不需要 Places API。
+- API 金鑰由專案根目錄、已列入 `.gitignore` 的 `local.properties` 中 `MAPS_API_KEY=...` 提供，透過 Manifest placeholder 注入；不可將金鑰寫入版本控制。
+- Google Cloud 專案需啟用 Maps SDK for Android，API 金鑰建議限制 Android package `com.rsps1008.fxxklocation`、對應簽署憑證 SHA-1，且 API 限制只允許 Maps SDK for Android。
 
 ## 建置與執行
 
@@ -54,7 +48,7 @@
 - AGP 9 已內建 Kotlin；不要再套用 `org.jetbrains.kotlin.android`，Compose compiler plugin 仍由版本目錄管理。
 - AGP 9 下 Kotlin JVM 目標使用頂層的 `kotlin { compilerOptions { ... } }`（與 `android { }` 同級，勿置於 `android` 區塊內），不再使用已移除的 `kotlinOptions` DSL。
 - Compose 使用的 `LocalLifecycleOwner` 來自 `androidx.lifecycle:lifecycle-runtime-compose`；Material 返回圖示使用 AutoMirrored 版本。
-- 地圖標記已升級為現代 MapLibre `GeoJsonSource` + `SymbolLayer` 架構，且 AppOps 模擬位置檢查採用標準 `checkOpNoThrow`。目前未重新執行建置，編譯與 lint 結果仍待驗證。
+- Google Maps 遷移後仍須以實際受限制的 API 金鑰在裝置或模擬器確認圖磚可載入；本機未設定金鑰時地圖授權無法驗證。
 
 ### 常用指令
 
@@ -121,7 +115,7 @@
 ### UI 層
 
 - `app/src/main/java/com/rsps1008/fxxklocation/ui/screen/MainScreen.kt`
-  - 顯示 MapLibre 地圖。
+  - 顯示 Google Maps 地圖。
   - 點地圖可更新目標座標。
   - 地圖與 `Locate Me` 按鈕之間有一個直接貼在背景上的地標搜尋列；標頭與框內提示分開顯示，搜尋結果會透過 OpenStreetMap Nominatim 取得座標，並只移動地圖鏡頭，不會變更 `selectedLocation`。
   - 可啟動／停止 mock。
@@ -254,10 +248,7 @@
 3. `MockLocationManager` 與部分註解內有亂碼註解，閱讀維護成本較高。
 4. 已補上目前位置快照節流策略與程序內即時狀態的單元測試；前景服務與 mock provider 的完整生命週期仍未有儀器測試驗證，本次依需求不使用實機驗證。
 5. `WRITE_EXTERNAL_STORAGE` 對目前 Android 新版本價值有限，未來可評估是否仍需要保留。
-6. 地圖已從 osmdroid 改為 MapLibre；若未來要加入離線圖資、自訂 style 或更完整 annotation 功能，應優先沿用 MapLibre 生態系而不是混用兩套地圖 SDK。
-7. 目前 MapLibre `MapView` 是包在 Compose `AndroidView` 內，初始化時需要主動補 `onCreate`、`onStart`、`onResume`，否則首次進畫面可能只看到藍色底而沒有實際底圖。
-8. `demotiles.maplibre.org` 的 demo style 會依賴遠端 glyph 與向量樣式資源；若模擬器或網路環境無法穩定連線，容易只剩藍底。現階段已改為較單純的 OSM raster style 以降低這類問題。
-9. 若 log 出現 `Unable to resolve host "tile.openstreetmap.org"`，代表目前執行裝置或模擬器的 DNS / 網路環境無法解析外部圖磚網域。這種情況下 MapLibre 會只顯示空白底圖，屬於環境連線問題，不是地圖選點邏輯本身失效。
+6. 地圖目前使用 Google Maps SDK；本機建置需在 `local.properties` 加入 `MAPS_API_KEY`，並在 Google Cloud 限制金鑰的 Android package 與簽署 SHA-1。
 10. 主畫面的地標搜尋會依賴 `nominatim.openstreetmap.org`；如果該服務或網路不可用，搜尋只會失敗，不會影響既有 mock 流程。
 11. `docs/index.html` 與 `docs/privacy-policy/index.html` 屬於對外公開頁面，內容需要隨 App 實際功能同步更新，尤其是資料儲存、定位使用與第三方服務說明。
 12. 目前程式碼沒有看到付費、訂閱、廣告、遊戲或自有後端；因此使用者貼出的 Brazil / Japan / Korea 商家或付款類要求，多半只會在之後加入 IAP、付費版本或開發者帳戶條件符合時才會真正觸發。Vietnam 的網遊授權規定則與目前這個 mock location App 無直接關聯。
@@ -273,7 +264,7 @@
 4. `MockLocationService` 的 scope／停止生命週期優化已完成：一般工作 scope 可在 `onDestroy()` 取消，最後停止 transaction 使用獨立 `stopScope` 收尾後才取消；不使用 GlobalScope、runBlocking 或主執行緒等待。
 5. 設定頁數字輸入的 DataStore 寫入優化已完成：三個欄位各自維護可保存的本地草稿，通過原有解析規則後於失焦、IME Done、短暫 debounce 或 dispose 提交，並保留編輯中的暫時字串與外部回讀隔離。
 6. `MainViewModel` 的地點搜尋取消與最新結果優化已完成：新查詢會取消舊 Job，並以 request generation 在 Main 發布前驗證最新查詢；Nominatim 的 `HttpURLConnection` 會在 Job cancellation 時主動 disconnect，取消例外會重新拋出，原有 API、解析方式、camera 行為與提示文案維持不變。
-7. `MainScreen` 的 MapLibre `MapView` 生命週期同時由 `AndroidView` factory 與 `DisposableEffect` 管理；地圖標記已使用 `GeoJsonSource` 與 `SymbolLayer`，不再依賴已棄用的 Legacy Marker/Annotation API。後續可先統一生命週期所有權。
+7. `MainScreen` 使用 Google Maps `MapView`；其生命週期由 `AndroidView` factory 建立與 dispose 清理，若後續調整需維持 Android View 生命週期一致。
 8. 目前建置工具鏈為 AGP 9.3.2、Gradle 9.7.1、Kotlin 2.4.10；調整為 `minSdk 31`、`targetSdk 37` 與 Java/Kotlin JVM target 21 後，尚待重新執行 `testDebugUnitTest`、`assembleDebug` 與 `lintDebug` 驗證。
 9. `minSdk` 目前文件與 `app/build.gradle.kts` 都應以 31 為準，因此 Android 12 以下裝置不在支援範圍；原先因 minSdk 28 而出現的 API 30／31 版本防護 lint 項目不再適用。
 

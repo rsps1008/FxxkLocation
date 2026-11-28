@@ -41,29 +41,14 @@ import com.rsps1008.fxxklocation.util.SystemCheckUtil
 import com.rsps1008.fxxklocation.viewmodel.MainViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.maplibre.android.MapLibre
-import org.maplibre.android.camera.CameraPosition
-import org.maplibre.android.camera.CameraUpdateFactory
-import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.maps.MapLibreMap
-import org.maplibre.android.maps.MapView
-import org.maplibre.android.maps.Style
-import org.maplibre.android.style.layers.Property
-import org.maplibre.android.style.layers.PropertyFactory
-import org.maplibre.android.style.layers.SymbolLayer
-import org.maplibre.android.style.sources.GeoJsonSource
-import org.maplibre.geojson.Feature
-import org.maplibre.geojson.FeatureCollection
-import org.maplibre.geojson.Point
+import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.GoogleMap
+import com.google.android.gms.maps.MapView
+import com.google.android.gms.maps.model.BitmapDescriptorFactory
+import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.Marker
+import com.google.android.gms.maps.model.MarkerOptions
 import kotlin.math.roundToInt
-
-private const val TARGET_SOURCE_ID = "target-location-source"
-private const val TARGET_LAYER_ID = "target-location-layer"
-private const val TARGET_ICON_ID = "target-pin-icon"
-
-private const val CURRENT_SOURCE_ID = "current-location-source"
-private const val CURRENT_LAYER_ID = "current-location-layer"
-private const val CURRENT_ICON_ID = "current-location-icon"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -87,7 +72,9 @@ fun MainScreen(
     var hasInitializedInitialCamera by remember { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     val mapViewRef = remember { mutableStateOf<MapView?>(null) }
-    val mapLibreMapRef = remember { mutableStateOf<MapLibreMap?>(null) }
+    val googleMapRef = remember { mutableStateOf<GoogleMap?>(null) }
+    val targetMarkerRef = remember { mutableStateOf<Marker?>(null) }
+    val currentMarkerRef = remember { mutableStateOf<Marker?>(null) }
     val targetPinBitmap = remember(context) { createTargetPinBitmap(context) }
     val currentLocationBitmap = remember(context) { createCurrentLocationBitmap(context) }
 
@@ -145,43 +132,27 @@ fun MainScreen(
     LaunchedEffect(viewModel) {
         viewModel.cameraLocations.collect { location ->
             val point = LatLng(location.latitude, location.longitude)
-            mapLibreMapRef.value?.animateCamera(
-                CameraUpdateFactory.newCameraPosition(
-                    CameraPosition.Builder()
-                        .target(point)
-                        .zoom(16.5)
-                        .build()
-                )
-            )
+            googleMapRef.value?.animateCamera(CameraUpdateFactory.newLatLngZoom(point, 16.5f))
         }
     }
 
-    LaunchedEffect(mapLibreMapRef.value, isMocking, selectedLoc.latitude, selectedLoc.longitude) {
+    LaunchedEffect(googleMapRef.value, isMocking, selectedLoc.latitude, selectedLoc.longitude) {
         if (hasInitializedInitialCamera || !hasLoadedInitialSelectedLocation) return@LaunchedEffect
 
-        val map = mapLibreMapRef.value ?: return@LaunchedEffect
+        val map = googleMapRef.value ?: return@LaunchedEffect
         val initialTarget = LatLng(selectedLoc.latitude, selectedLoc.longitude)
 
-        map.animateCamera(
-            CameraUpdateFactory.newCameraPosition(
-                CameraPosition.Builder()
-                    .target(initialTarget)
-                    .zoom(15.0)
-                    .build()
-            )
-        )
+        map.animateCamera(CameraUpdateFactory.newLatLngZoom(initialTarget, 15f))
         hasInitializedInitialCamera = true
     }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> mapViewRef.value?.onStart()
                 Lifecycle.Event.ON_RESUME -> {
                     viewModel.checkStatus()
                     viewModel.refreshStatusAfterTransition()
                     viewModel.refreshBatteryOptimizationStatusAfterTransition()
-                    mapViewRef.value?.onResume()
                     if (awaitingBatteryOptimizationResponse && pendingStartMock) {
                         coroutineScope.launch {
                             delay(1300)
@@ -200,16 +171,13 @@ fun MainScreen(
                         }
                     }
                 }
-                Lifecycle.Event.ON_PAUSE -> mapViewRef.value?.onPause()
-                Lifecycle.Event.ON_STOP -> mapViewRef.value?.onStop()
-                Lifecycle.Event.ON_DESTROY -> mapViewRef.value?.onDestroy()
                 else -> {}
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            mapLibreMapRef.value = null
+            googleMapRef.value = null
             mapViewRef.value?.onDestroy()
             mapViewRef.value = null
         }
@@ -261,7 +229,7 @@ fun MainScreen(
                 .padding(horizontal = 8.dp, vertical = 0.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Map Section (MapLibre)
+            // Google Maps section
             ElevatedCard(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -272,76 +240,53 @@ fun MainScreen(
                 Box(modifier = Modifier.fillMaxSize()) {
                     AndroidView(
                         factory = { ctx ->
-                            MapLibre.getInstance(ctx)
                             MapView(ctx).apply {
                                 mapViewRef.value = this
                                 onCreate(null)
                                 onStart()
                                 onResume()
                                 getMapAsync { map ->
-                                    mapLibreMapRef.value = map
+                                    googleMapRef.value = map
                                     map.uiSettings.isCompassEnabled = true
                                     map.uiSettings.isRotateGesturesEnabled = false
-                                    map.setStyle(Style.Builder().fromJson(MAPLIBRE_RASTER_STYLE_JSON)) { style ->
-                                        style.addImage(TARGET_ICON_ID, targetPinBitmap)
-                                        style.addImage(CURRENT_ICON_ID, currentLocationBitmap)
-
-                                        val currentFeatureCollection = if (currentLocation != null) {
-                                            FeatureCollection.fromFeature(Feature.fromGeometry(Point.fromLngLat(currentLocation!!.longitude, currentLocation!!.latitude)))
-                                        } else {
-                                            FeatureCollection.fromFeatures(emptyArray<Feature>())
-                                        }
-                                        val currentSource = GeoJsonSource(CURRENT_SOURCE_ID, currentFeatureCollection)
-                                        style.addSource(currentSource)
-                                        val currentLayer = SymbolLayer(CURRENT_LAYER_ID, CURRENT_SOURCE_ID).apply {
-                                            setProperties(
-                                                PropertyFactory.iconImage(CURRENT_ICON_ID),
-                                                PropertyFactory.iconAnchor(Property.ICON_ANCHOR_CENTER),
-                                                PropertyFactory.iconAllowOverlap(true),
-                                                PropertyFactory.iconIgnorePlacement(true)
-                                            )
-                                        }
-                                        style.addLayer(currentLayer)
-
-                                        val targetFeature = Feature.fromGeometry(Point.fromLngLat(selectedLoc.longitude, selectedLoc.latitude))
-                                        val targetSource = GeoJsonSource(TARGET_SOURCE_ID, targetFeature)
-                                        style.addSource(targetSource)
-                                        val targetLayer = SymbolLayer(TARGET_LAYER_ID, TARGET_SOURCE_ID).apply {
-                                            setProperties(
-                                                PropertyFactory.iconImage(TARGET_ICON_ID),
-                                                PropertyFactory.iconAnchor(Property.ICON_ANCHOR_BOTTOM),
-                                                PropertyFactory.iconAllowOverlap(true),
-                                                PropertyFactory.iconIgnorePlacement(true)
-                                            )
-                                        }
-                                        style.addLayer(targetLayer)
+                                    targetMarkerRef.value = map.addMarker(
+                                        MarkerOptions()
+                                            .position(LatLng(selectedLoc.latitude, selectedLoc.longitude))
+                                            .icon(BitmapDescriptorFactory.fromBitmap(targetPinBitmap))
+                                            .anchor(0.5f, 1f)
+                                            .zIndex(2f)
+                                    )
+                                    currentLocation?.let { location ->
+                                        currentMarkerRef.value = map.addMarker(
+                                            MarkerOptions()
+                                                .position(LatLng(location.latitude, location.longitude))
+                                                .icon(BitmapDescriptorFactory.fromBitmap(currentLocationBitmap))
+                                                .anchor(0.5f, 0.5f)
+                                                .zIndex(1f)
+                                        )
                                     }
-                                    map.addOnMapClickListener { point ->
+                                    map.setOnMapClickListener { point ->
                                         viewModel.updateSelectedLocation(point.latitude, point.longitude)
-                                        map.style?.let { style ->
-                                            style.getSourceAs<GeoJsonSource>(TARGET_SOURCE_ID)?.setGeoJson(
-                                                Feature.fromGeometry(Point.fromLngLat(point.longitude, point.latitude))
-                                            )
-                                        }
-                                        true
                                     }
                                 }
                             }
                         },
                         update = {
-                            val style = mapLibreMapRef.value?.style
-                            if (style != null && style.isFullyLoaded) {
-                                style.getSourceAs<GeoJsonSource>(TARGET_SOURCE_ID)?.setGeoJson(
-                                    Feature.fromGeometry(Point.fromLngLat(selectedLoc.longitude, selectedLoc.latitude))
+                            targetMarkerRef.value?.position = LatLng(selectedLoc.latitude, selectedLoc.longitude)
+                            val location = currentLocation
+                            if (location == null) {
+                                currentMarkerRef.value?.remove()
+                                currentMarkerRef.value = null
+                            } else if (currentMarkerRef.value == null) {
+                                currentMarkerRef.value = googleMapRef.value?.addMarker(
+                                    MarkerOptions()
+                                        .position(LatLng(location.latitude, location.longitude))
+                                        .icon(BitmapDescriptorFactory.fromBitmap(currentLocationBitmap))
+                                        .anchor(0.5f, 0.5f)
+                                        .zIndex(1f)
                                 )
-
-                                val currentSource = style.getSourceAs<GeoJsonSource>(CURRENT_SOURCE_ID)
-                                val currentFeatureCollection = if (currentLocation != null) {
-                                    FeatureCollection.fromFeature(Feature.fromGeometry(Point.fromLngLat(currentLocation!!.longitude, currentLocation!!.latitude)))
-                                } else {
-                                    FeatureCollection.fromFeatures(emptyArray<Feature>())
-                                }
-                                currentSource?.setGeoJson(currentFeatureCollection)
+                            } else {
+                                currentMarkerRef.value?.position = LatLng(location.latitude, location.longitude)
                             }
                         },
                         modifier = Modifier.fillMaxSize()
@@ -463,32 +408,6 @@ fun MainScreen(
         }
     }
 }
-
-private const val MAPLIBRE_RASTER_STYLE_JSON = """
-{
-  "version": 8,
-  "name": "OSM Raster",
-  "sources": {
-    "osm": {
-      "type": "raster",
-      "tiles": [
-        "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-      ],
-      "tileSize": 256,
-      "minzoom": 0,
-      "maxzoom": 19,
-      "attribution": "© OpenStreetMap contributors"
-    }
-  },
-  "layers": [
-    {
-      "id": "osm-raster",
-      "type": "raster",
-      "source": "osm"
-    }
-  ]
-}
-"""
 
 private fun createTargetPinBitmap(context: android.content.Context): Bitmap {
     val density = context.resources.displayMetrics.density
