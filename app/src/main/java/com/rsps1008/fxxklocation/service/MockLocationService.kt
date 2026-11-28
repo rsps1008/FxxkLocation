@@ -7,7 +7,6 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -35,6 +34,8 @@ import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.channels.Channel
 
 @Suppress("LogNotTimber")
 class MockLocationService : Service() {
@@ -49,6 +50,9 @@ class MockLocationService : Service() {
     private var mockJob: Job? = null
     private var stopJob: Job? = null
     private var latestMockLocation: LocationData? = null
+    private var pendingCenter: LocationData? = null
+    private val locationWakeup = Channel<Unit>(Channel.CONFLATED)
+    private var notificationRemainingMinutes: Int? = null
     private var stopRequested = false
     @Volatile private var isPaused = false
     private var latestStartId = 0
@@ -86,12 +90,8 @@ class MockLocationService : Service() {
             }
             ACTION_START_MOCK -> {
                 try {
-                    val notification = createNotification()
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
-                    } else {
-                        startForeground(NOTIFICATION_ID, notification)
-                    }
+                    val notification = createNotification(notificationRemainingMinutes)
+                    startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
                 } catch (e: Exception) {
                     Log.e(TAG, "Unable to promote mock location service to foreground", e)
                     stopMocking(startId)
@@ -111,6 +111,7 @@ class MockLocationService : Service() {
             }
             ACTION_RESUME_MOCK -> {
                 isPaused = false
+                locationWakeup.trySend(Unit)
                 enqueueProviderOperation("resume") {
                     mockLocationManager.startMock()
                 }
@@ -120,6 +121,14 @@ class MockLocationService : Service() {
     }
 
     private fun startMocking(initialCenter: LocationData) {
+        if (mockJob?.isActive == true && !stopRequested && !isPaused) {
+            pendingCenter = initialCenter
+            latestMockLocation = initialCenter
+            MockLocationRuntimeState.update(initialCenter)
+            locationWakeup.trySend(Unit)
+            return
+        }
+        pendingCenter = null
         var center = initialCenter
         var currentPosition = initialCenter
         val driftConfigFlow = combine(
@@ -217,6 +226,11 @@ class MockLocationService : Service() {
                     }
 
                     while (true) {
+                        pendingCenter?.let { updated ->
+                            center = updated
+                            currentPosition = updated
+                            pendingCenter = null
+                        }
                         if (isPaused) {
                             delay(2000)
                             continue
@@ -232,6 +246,7 @@ class MockLocationService : Service() {
                         } else {
                             anchor
                         }
+                        if (pendingCenter != null || isPaused) continue
                         // The altitude collector can run while the Default/IO work is
                         // suspended. Keep a newer altitude from being overwritten by
                         // a stale calculation result.
@@ -244,7 +259,7 @@ class MockLocationService : Service() {
                             mockLocationManager.updateMockLocation(locationToMock)
                         }
                         persistCurrentLocationIfDue(latestMockLocation ?: locationToMock)
-                        delay(2000)
+                        withTimeoutOrNull(2000) { locationWakeup.receive() }
                     }
                 }
             } catch (e: CancellationException) {
@@ -259,6 +274,7 @@ class MockLocationService : Service() {
     private fun stopMocking(stopStartId: Int = latestStartId) {
         if (stopRequested) return
         stopRequested = true
+        notificationRemainingMinutes = null
         mockJob?.cancel()
         MockLocationRuntimeState.requestStop()
         MockLocationRuntimeState.clear()
@@ -380,12 +396,9 @@ class MockLocationService : Service() {
     }
 
     private fun updateNotification(remainingMinutes: Int? = null) {
+        notificationRemainingMinutes = remainingMinutes
         val notification = createNotification(remainingMinutes)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
+        startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
     }
 
     private fun createNotificationChannel() {

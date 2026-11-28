@@ -283,15 +283,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         
         viewModelScope.launch {
             if (settingsStore.isMocking.first()) return@launch
-            val wasMocking = _isMocking.value
-            if (wasMocking) {
-                // To get real location, we need to pause mock (remove test provider)
-                val pauseIntent = Intent(context, MockLocationService::class.java).apply {
-                    action = MockLocationService.ACTION_PAUSE_MOCK
-                }
-                context.startService(pauseIntent)
-                delay(1000) // Brief delay to let provider removal take effect
-            }
+            if (_isMocking.value || MockLocationRuntimeState.currentLocation.value != null) return@launch
 
             val useFLP = settingsStore.useGooglePlayServices.first()
             if (useFLP) {
@@ -302,12 +294,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             location?.let {
                                 updateAltitude(it.altitude)
                             }
-                            if (wasMocking) resumeMockAfterRefresh()
-                        }.addOnFailureListener {
-                            if (wasMocking) resumeMockAfterRefresh()
                         }
                 } catch (e: SecurityException) {
-                    if (wasMocking) resumeMockAfterRefresh()
                 }
             } else {
                 val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
@@ -320,7 +308,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         location?.let {
                             updateAltitude(it.altitude)
                         }
-                        if (wasMocking) resumeMockAfterRefresh()
                     }
                 } catch (e: Exception) {
                     // Fallback to last known if getCurrentLocation fails
@@ -332,28 +319,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             break
                         }
                     } catch (e: SecurityException) {}
-                    if (wasMocking) resumeMockAfterRefresh()
                 }
             }
-        }
-    }
-
-    private fun resumeMockAfterRefresh() {
-        viewModelScope.launch {
-            if (MockLocationRuntimeState.isStopRequested.value) return@launch
-
-            val lastLat = settingsStore.lastLatitude.first() ?: return@launch
-            val lastLng = settingsStore.lastLongitude.first() ?: return@launch
-            val lastAlt = settingsStore.lastAltitudeValue.first()
-            if (MockLocationRuntimeState.isStopRequested.value) return@launch
-            
-            val intent = Intent(context, MockLocationService::class.java).apply {
-                action = MockLocationService.ACTION_START_MOCK
-                putExtra(MockLocationService.EXTRA_LATITUDE, lastLat)
-                putExtra(MockLocationService.EXTRA_LONGITUDE, lastLng)
-                putExtra(MockLocationService.EXTRA_ALTITUDE, lastAlt)
-            }
-            context.startForegroundService(intent)
         }
     }
 
@@ -413,7 +380,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setTargetCoordinates(input: String) {
-        val parts = input.trim().split(Regex("[,\\s]+"))
+        val parts = input.trim().removeSurrounding("(", ")").trim()
+            .replace(Regex("(?<=\\d)°"), "")
+            .split(Regex("[,，\\s]+"))
         val latitude = parts.getOrNull(0)?.toDoubleOrNull()
         val longitude = parts.getOrNull(1)?.toDoubleOrNull()
         if (parts.size != 2 || latitude == null || longitude == null ||
@@ -529,8 +498,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 emitFailureMessage = true,
                                 successMessageRes = null,
                                 updateSelectedTarget = false,
-                                updateAltitudeFromLocation = false,
-                                resumeMockAfterLocate = false
+                                updateAltitudeFromLocation = false
                             )
                         }
                     }
@@ -539,8 +507,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             emitFailureMessage = true,
                             successMessageRes = null,
                             updateSelectedTarget = false,
-                            updateAltitudeFromLocation = false,
-                            resumeMockAfterLocate = false
+                            updateAltitudeFromLocation = false
                         )
                     }
             } catch (_: SecurityException) {
@@ -548,8 +515,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     emitFailureMessage = true,
                     successMessageRes = null,
                     updateSelectedTarget = false,
-                    updateAltitudeFromLocation = false,
-                    resumeMockAfterLocate = false
+                    updateAltitudeFromLocation = false
                 )
             }
             return
@@ -574,8 +540,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         emitFailureMessage = true,
                         successMessageRes = null,
                         updateSelectedTarget = false,
-                        updateAltitudeFromLocation = false,
-                        resumeMockAfterLocate = false
+                        updateAltitudeFromLocation = false
                     )
                 }
             }
@@ -584,52 +549,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 emitFailureMessage = true,
                 successMessageRes = null,
                 updateSelectedTarget = false,
-                updateAltitudeFromLocation = false,
-                resumeMockAfterLocate = false
+                updateAltitudeFromLocation = false
             )
         }
-    }
-
-    @SuppressLint("MissingPermission")
-    private fun locateFromLastKnownLocation(
-        fusedLocationClient: com.google.android.gms.location.FusedLocationProviderClient? = null,
-        emitFailureMessage: Boolean = true,
-        @StringRes successMessageRes: Int? = null,
-        updateSelectedTarget: Boolean = false,
-        updateAltitudeFromLocation: Boolean = false,
-        resumeMockAfterLocate: Boolean = false
-    ) {
-        fusedLocationClient?.lastLocation
-            ?.addOnSuccessListener { location ->   
-                if (location != null) {
-                    applyLocatedPosition(location, successMessageRes, updateSelectedTarget, updateAltitudeFromLocation)
-                    if (resumeMockAfterLocate) resumeMockAfterRefresh()
-                } else {
-                    applyBestLastKnownLocation(
-                        emitFailureMessage,
-                        successMessageRes,
-                        updateSelectedTarget,
-                        updateAltitudeFromLocation,
-                        resumeMockAfterLocate
-                    )
-                }
-            }
-            ?.addOnFailureListener {
-                applyBestLastKnownLocation(
-                    emitFailureMessage,
-                    successMessageRes,
-                    updateSelectedTarget,
-                    updateAltitudeFromLocation,
-                    resumeMockAfterLocate
-                )
-            }
-            ?: applyBestLastKnownLocation(
-                emitFailureMessage,
-                successMessageRes,
-                updateSelectedTarget,
-                updateAltitudeFromLocation,
-                resumeMockAfterLocate
-            )
     }
 
     @SuppressLint("MissingPermission")
@@ -638,7 +560,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         @StringRes successMessageRes: Int? = null,
         updateSelectedTarget: Boolean = false,
         updateAltitudeFromLocation: Boolean = false,
-        resumeMockAfterLocate: Boolean = false
     ) {
         val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         val providers = locationManager.getProviders(true)
@@ -658,10 +579,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         if (bestLocation != null) {
             applyLocatedPosition(bestLocation, successMessageRes, updateSelectedTarget, updateAltitudeFromLocation)
-            if (resumeMockAfterLocate) resumeMockAfterRefresh()
         } else if (emitFailureMessage) {
             _messages.tryEmit(R.string.unable_to_get_current_location)
-            if (resumeMockAfterLocate) resumeMockAfterRefresh()
         }
     }
 
@@ -781,8 +700,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                     emitFailureMessage = false,
                                     successMessageRes = null,
                                     updateSelectedTarget = false,
-                                    updateAltitudeFromLocation = updateAltitudeFromLocation,
-                                    resumeMockAfterLocate = false
+                                    updateAltitudeFromLocation = updateAltitudeFromLocation
                                 )
                             }
                         }.addOnFailureListener {
@@ -790,8 +708,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 emitFailureMessage = false,
                                 successMessageRes = null,
                                 updateSelectedTarget = false,
-                                updateAltitudeFromLocation = updateAltitudeFromLocation,
-                                resumeMockAfterLocate = false
+                                updateAltitudeFromLocation = updateAltitudeFromLocation
                             )
                         }
                 } catch (e: SecurityException) {
@@ -799,8 +716,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         emitFailureMessage = false,
                         successMessageRes = null,
                         updateSelectedTarget = false,
-                        updateAltitudeFromLocation = updateAltitudeFromLocation,
-                        resumeMockAfterLocate = false
+                        updateAltitudeFromLocation = updateAltitudeFromLocation
                     )
                 }
             } else {
@@ -823,8 +739,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 emitFailureMessage = false,
                                 successMessageRes = null,
                                 updateSelectedTarget = false,
-                                updateAltitudeFromLocation = updateAltitudeFromLocation,
-                                resumeMockAfterLocate = false
+                                updateAltitudeFromLocation = updateAltitudeFromLocation
                             )
                         }
                     }
@@ -833,8 +748,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         emitFailureMessage = false,
                         successMessageRes = null,
                         updateSelectedTarget = false,
-                        updateAltitudeFromLocation = updateAltitudeFromLocation,
-                        resumeMockAfterLocate = false
+                        updateAltitudeFromLocation = updateAltitudeFromLocation
                     )
                 }
             }

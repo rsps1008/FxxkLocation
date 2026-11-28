@@ -4,12 +4,9 @@ import android.annotation.SuppressLint
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import android.content.Intent
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
-import com.rsps1008.fxxklocation.data.state.MockLocationRuntimeState
 import com.rsps1008.fxxklocation.data.store.SettingsStore
-import com.rsps1008.fxxklocation.service.MockLocationService
 import com.rsps1008.fxxklocation.util.SystemCheckUtil
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -163,12 +160,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                             location?.let {
                                 saveAltitude(it.altitude)
                             }
-                            if (wasMocking) resumeMock()
-                        }.addOnFailureListener {
-                            if (wasMocking) resumeMock()
                         }
                 } catch (e: SecurityException) {
-                    if (wasMocking) resumeMock()
                 }
             } else {
                 val locationManager = context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager
@@ -181,7 +174,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                         location?.let {
                             saveAltitude(it.altitude)
                         }
-                        if (wasMocking) resumeMock()
                     }
                 } catch (e: Exception) {
                     // Fallback to last known if getCurrentLocation fails
@@ -193,7 +185,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                             break
                         }
                     } catch (e: SecurityException) {}
-                    if (wasMocking) resumeMock()
                 }
             }
         }
@@ -205,25 +196,4 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private fun resumeMock() {
-        viewModelScope.launch {
-            if (MockLocationRuntimeState.isStopRequested.value) return@launch
-
-            val isMocking = settingsStore.isMocking.first()
-            if (!isMocking) return@launch
-
-            val lat = settingsStore.lastLatitude.first() ?: return@launch
-            val lng = settingsStore.lastLongitude.first() ?: return@launch
-            val alt = settingsStore.lastAltitudeValue.first()
-            if (MockLocationRuntimeState.isStopRequested.value) return@launch
-            
-            val intent = Intent(context, MockLocationService::class.java).apply {
-                action = MockLocationService.ACTION_START_MOCK
-                putExtra(MockLocationService.EXTRA_LATITUDE, lat)
-                putExtra(MockLocationService.EXTRA_LONGITUDE, lng)
-                putExtra(MockLocationService.EXTRA_ALTITUDE, alt)
-            }
-            context.startForegroundService(intent)
-        }
-    }
 }

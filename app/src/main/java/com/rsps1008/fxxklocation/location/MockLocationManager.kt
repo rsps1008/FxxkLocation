@@ -4,15 +4,12 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.location.Location
 import android.location.LocationManager
-import android.location.Criteria
 import android.os.SystemClock
 import android.util.Log
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationServices
 import com.rsps1008.fxxklocation.data.model.LocationData
-import com.google.android.gms.tasks.Tasks
 import android.location.provider.ProviderProperties
-import java.util.concurrent.TimeUnit
 import kotlin.math.hypot
 import kotlin.math.cos
 import kotlin.math.sin
@@ -31,6 +28,11 @@ class MockLocationManager(private val context: Context) {
     private val activeProviders = mutableListOf<String>()
     private var fusedMockModeEnabled = false
     private var useFusedMock = true
+    private var providersStarted = false
+    private var fusedOperationPending = false
+    private var pendingFusedLocation: Location? = null
+    private var fusedModeFailedFor: Boolean? = null
+    private val directExecutor = java.util.concurrent.Executor { command -> command.run() }
 
     companion object {
         private const val TAG = "MockLocationManager"
@@ -40,15 +42,9 @@ class MockLocationManager(private val context: Context) {
     @Synchronized
     fun startMock() {
         activeProviders.clear()
-        if (useFusedMock) {
-            try {
-                Tasks.await(fusedLocationClient.setMockMode(true), 3, TimeUnit.SECONDS)
-                fusedMockModeEnabled = true
-            } catch (e: Exception) {
-                fusedMockModeEnabled = false
-                Log.w(TAG, "Unable to enable Fused Location mock mode; using test providers", e)
-            }
-        }
+        providersStarted = true
+        fusedModeFailedFor = null
+        reconcileFused()
         providers.forEach { provider ->
             var providerAdded = false
             try {
@@ -90,21 +86,9 @@ class MockLocationManager(private val context: Context) {
     fun setUseFusedMock(enabled: Boolean) {
         if (useFusedMock == enabled) return
         useFusedMock = enabled
-        if (enabled && activeProviders.isNotEmpty() && !fusedMockModeEnabled) {
-            try {
-                Tasks.await(fusedLocationClient.setMockMode(true), 3, TimeUnit.SECONDS)
-                fusedMockModeEnabled = true
-            } catch (e: Exception) {
-                Log.w(TAG, "Unable to enable Fused Location mock mode", e)
-            }
-        } else if (!enabled && fusedMockModeEnabled) {
-            try {
-                Tasks.await(fusedLocationClient.setMockMode(false), 3, TimeUnit.SECONDS)
-                fusedMockModeEnabled = false
-            } catch (e: Exception) {
-                Log.w(TAG, "Unable to disable Fused Location mock mode", e)
-            }
-        }
+        fusedModeFailedFor = null
+        if (!enabled) pendingFusedLocation = null
+        reconcileFused()
     }
 
     @SuppressLint("MissingPermission")
@@ -119,14 +103,10 @@ class MockLocationManager(private val context: Context) {
                 // Provider not found
             }
         }
-        if (fusedMockModeEnabled) {
-            try {
-                Tasks.await(fusedLocationClient.setMockMode(false), 3, TimeUnit.SECONDS)
-                fusedMockModeEnabled = false
-            } catch (e: Exception) {
-                Log.w(TAG, "Unable to disable Fused Location mock mode", e)
-            }
-        }
+        providersStarted = false
+        pendingFusedLocation = null
+        fusedModeFailedFor = null
+        reconcileFused()
     }
 
     @SuppressLint("MissingPermission")
@@ -135,13 +115,9 @@ class MockLocationManager(private val context: Context) {
         val currentTime = System.currentTimeMillis()
         val elapsedNanos = SystemClock.elapsedRealtimeNanos()
 
-        if (useFusedMock && fusedMockModeEnabled) {
-            val fusedLocation = createMockLocation("fused", locationData, currentTime, elapsedNanos)
-            try {
-                Tasks.await(fusedLocationClient.setMockLocation(fusedLocation), 3, TimeUnit.SECONDS)
-            } catch (e: Exception) {
-                Log.w(TAG, "Unable to update Fused Location mock", e)
-            }
+        if (useFusedMock && providersStarted) {
+            pendingFusedLocation = createMockLocation("fused", locationData, currentTime, elapsedNanos)
+            reconcileFused()
         }
 
         activeProviders.forEach { provider ->
@@ -151,6 +127,55 @@ class MockLocationManager(private val context: Context) {
             } catch (e: Exception) {
                 // Handle error
             }
+        }
+    }
+
+    // At most one GMS operation is in flight. A late enable is followed by
+    // disable if the service was stopped while the task was pending.
+    @SuppressLint("MissingPermission")
+    @Synchronized
+    private fun reconcileFused() {
+        if (fusedOperationPending) return
+        val desired = providersStarted && useFusedMock
+        if (fusedMockModeEnabled != desired) {
+            if (fusedModeFailedFor == desired) return
+            fusedOperationPending = true
+            try {
+                fusedLocationClient.setMockMode(desired).addOnCompleteListener(directExecutor) { task ->
+                    synchronized(this) {
+                        fusedOperationPending = false
+                        if (task.isSuccessful) {
+                            fusedMockModeEnabled = desired
+                            fusedModeFailedFor = null
+                        } else {
+                            fusedModeFailedFor = desired
+                            Log.w(TAG, "Unable to change Fused Location mock mode", task.exception)
+                        }
+                        reconcileFused()
+                    }
+                }
+            } catch (e: Exception) {
+                fusedOperationPending = false
+                fusedModeFailedFor = desired
+                Log.w(TAG, "Unable to change Fused Location mock mode", e)
+            }
+            return
+        }
+        if (!desired) return
+        val location = pendingFusedLocation ?: return
+        pendingFusedLocation = null
+        fusedOperationPending = true
+        try {
+            fusedLocationClient.setMockLocation(location).addOnCompleteListener(directExecutor) { task ->
+                synchronized(this) {
+                    fusedOperationPending = false
+                    if (!task.isSuccessful) Log.w(TAG, "Unable to update Fused Location mock", task.exception)
+                    reconcileFused()
+                }
+            }
+        } catch (e: Exception) {
+            fusedOperationPending = false
+            Log.w(TAG, "Unable to update Fused Location mock", e)
         }
     }
 
@@ -179,7 +204,7 @@ class MockLocationManager(private val context: Context) {
         radiusInMeters: Double
     ): LocationData {
         val safeRadius = radiusInMeters.takeIf { it.isFinite() }?.coerceIn(1.0, 10_000.0) ?: 10.0
-        val maxStepMeters = (safeRadius * 0.18).coerceAtLeast(2.0)
+        val maxStepMeters = (safeRadius * 0.18).coerceAtLeast(minOf(2.0, safeRadius * 0.5))
         val stepMeters = maxStepMeters * (0.35 + Math.random() * 0.65)
         val angle = 2 * Math.PI * Math.random()
 

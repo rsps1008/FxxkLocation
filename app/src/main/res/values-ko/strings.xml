@@ -61,4 +61,5 @@
     <string name="invalid_coordinates">좌표가 올바르지 않습니다. 유효한 범위의 위도와 경도를 입력하세요.</string>
     <string name="coordinates_example">예: 25.0330, 121.5654</string>
     <string name="search_result_shown">검색 결과를 표시했습니다. 지도를 탭해 목표로 설정하세요.</string>
+    <string name="altitude_after_stop">모의 위치가 중지되면 실제 고도가 업데이트됩니다.</string>
 </resources>

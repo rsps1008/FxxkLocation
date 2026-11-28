@@ -60,4 +60,5 @@
     <string name="invalid_coordinates">座標無效，請輸入有效範圍內的緯度與經度。</string>
     <string name="coordinates_example">例如 25.0330, 121.5654</string>
     <string name="search_result_shown">已顯示搜尋結果；請點擊地圖將位置設為目標。</string>
+    <string name="altitude_after_stop">停止模擬後將更新真實高度。</string>
 </resources>

@@ -168,7 +168,7 @@
   - 將 `SettingsStore` 中的設定轉成 UI 可觀察狀態。
   - 更新設定值。
   - 在需要時刷新真實海拔。
-  - 海拔刷新完成後只有在程序內沒有新的停止請求時才會恢復 mock，避免停止期間的延遲定位回呼把服務重新啟動。
+  - 模擬期間不會透過移除 provider 刷新真實高度。
 
 ### 資料與設定層
 
@@ -211,7 +211,7 @@
 
 - `app/src/main/java/com/rsps1008/fxxklocation/location/MockLocationManager.kt`
   - 建立與移除 test providers。
-  - 對多個 `LocationManager` provider 與 Google Play Services Fused Location 寫入 mock location；Fused mock 依設定開關啟用並以同步 Task 等待操作完成。
+  - 對多個 `LocationManager` provider 與 Google Play Services Fused Location 寫入 mock location；Fused mock 依設定開關啟用，Task 完成回呼依序協調啟停與最新位置。
   - 可產生隨機漫步式漂移位置，並限制在指定半徑內。
   - `startMock()`、`stopMock()` 與 `updateMockLocation()` 以 `@Synchronized` 保護，讓背景 provider 操作與服務銷毀時的清理不會同時進入 LocationManager。
   - `startMock()` 只有在 provider 成功建立並啟用後才加入 `activeProviders`；`updateMockLocation()` 只更新這些成功 provider，`stopMock()` 會清空清單，下一次啟動則重新逐一偵測。
@@ -238,7 +238,6 @@
 - `POST_NOTIFICATIONS`
 - `INTERNET`
 - `ACCESS_NETWORK_STATE`
-- `WRITE_EXTERNAL_STORAGE`（僅 `maxSdkVersion=32`）
 - `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`
 
 另有一個未匯出的 `MockLocationService` 前景服務。
@@ -246,15 +245,15 @@
 ## 已知觀察與風險
 
 1. `README.md` 與繁體中文字串目前為正常 UTF-8；本次新增 UI 字串已同步補入英文、繁中、簡中、日文與韓文資源。
-2. `MockLocationManager` 會同步更新 Google Play Services Fused Location mock mode/location，並保留 `LocationManager` test providers 作為 fallback；仍需留意 `Tasks.await(..., 3, TimeUnit.SECONDS)` 逾時時會阻塞 `providerDispatcher`；Google Play Services mock 會依設定頁開關啟停，test provider 使用 `ProviderProperties.Builder`。`lintDebug` 已不再回報本項 Errors。
-3. 設定頁的狀態檢查不會自動刷新真實高度；使用者開啟真實高度設定時，若 mock 正在執行也不會移除 provider 或重啟服務，以避免短暫暴露真實位置及重置服務倒數／漂移狀態（惟模擬進行中開啟真實高度時會靜默略過刷新，未提示使用者需停止後才生效）。
-4. `MockLocationService` 會持續觀察自動停止開關與分鐘數；設定變更會重新套用倒數，停用或數值無效時通知回復一般執行狀態。若服務非經由 `stopMocking()` 而是被系統回收終止（`onDestroy`），DataStore 的 `IS_MOCKING` 可能殘留 `true`。
+2. `MockLocationManager` 會同步更新 Google Play Services Fused Location mock mode/location，並保留 `LocationManager` test providers 作為 fallback；Fused mock 改由非同步回呼依序處理，啟用完成較晚時會依最新狀態接續停用；Google Play Services mock 依設定頁開關啟停，test provider 使用 `ProviderProperties.Builder`。若 GMS Task 永不完成，其後的 Fused 操作會等待，Android test providers 仍可運作。`lintDebug` 已不再回報本項 Errors。
+3. 設定頁的狀態檢查不會自動刷新真實高度；使用者開啟真實高度設定時，若 mock 正在執行也不會移除 provider 或重啟服務，以避免短暫暴露真實位置及重置服務倒數／漂移狀態（且在模擬進行中開啟真實高度時，UI 會以 Toast 提示停止模擬後才會更新真實高度）。
+4. `MockLocationService` 會持續觀察自動停止開關與分鐘數；設定變更會重新套用倒數，停用或數值無效時通知回復一般執行狀態；執行中套用新目標座標會透過 `pendingCenter` 更新漂移錨點並保留既有倒數。若服務非經由 `stopMocking()` 而是被系統回收終止（`onDestroy`），DataStore 的 `IS_MOCKING` 可能殘留 `true`（主畫面重開時會由服務存活檢查自動修正）。
 5. 停止模擬後只有 `useRealAltitude = true` 時才以真實位置更新儲存高度；手動高度不會被停止流程覆寫。
 6. App 重開時若 `settingsStore.isMocking` 為 `true`，初始釘選位置載入完成後會將 `_isApplied` 設為 `true`；現在會核對 Android 正在執行的服務並清除殘留狀態，避免服務已被系統殺死但 `IS_MOCKING` 仍為 `true` 時錯誤鎖住開始按鈕。手動與自動啟動現在都會檢查 GPS。
-7. 數值設定輸入會驗證漂移半徑 `1..10000m`、自動停止 `1..1440` 分鐘及有限高度 `-12000..100000m`，欄位會對無效暫存值標示錯誤；漂移演算法本身也會防禦非有限或超界半徑（惟當 `safeRadius < 2.0`，例如 `1m` 時，`maxStepMeters` 仍保底 `2.0m`）。
+7. 數值設定輸入會驗證漂移半徑 `1..10000m`、自動停止 `1..1440` 分鐘及有限高度 `-12000..100000m`，欄位會對無效暫存值標示錯誤；漂移演算法本身也會防禦非有限或超界半徑，且 `maxStepMeters` 下限已改為 `minOf(2.0, safeRadius * 0.5)` 以相容 1 公尺小半徑。
 8. `MainScreen` 將 `MapView` 的 start/resume/pause/stop 對應到 Activity lifecycle，並將 `hasInitializedInitialCamera` 改為 `rememberSaveable`；設定頁返回時新建立的 `MapView` 會以 `rememberSaveable` 保存的鏡頭座標、縮放層級還原；手動座標設為目標後會移動鏡頭並收起鍵盤。
 9. 已補上目前位置快照節流策略與程序內即時狀態的單元測試（`testDebugUnitTest` 通過）；但 `./gradlew lintDebug` 已通過；仍有既有 warnings，需在升級依賴或處理 Manifest 項目時再評估。
-10. `WRITE_EXTERNAL_STORAGE` 對 `minSdk = 31` 無實際用途（程式內無外部儲存寫入），且 `SystemCheckUtil` / `MockLocationService` / `SettingsScreen` 內仍殘留數處多餘的 `SDK_INT >= M / Q` 判斷，未來可一併清理。
+10. 已移除未使用的 `WRITE_EXTERNAL_STORAGE` 權限，以及受 minSdk 31 涵蓋的 M／Q／S 版本判斷；Android 13 通知權限判斷仍需保留。
 11. 地圖目前使用 Google Maps SDK；本機建置需在 `local.properties` 加入 `MAPS_API_KEY`，並在 Google Cloud 限制金鑰的 Android package 與簽署 SHA-1。
 12. 主畫面的地標搜尋依賴 `nominatim.openstreetmap.org`，`Accept-Language` 依系統語系產生（中文統一使用 zh-TW），搜尋欄顯示載入狀態並可清除輸入；仍只取第一筆結果並平移鏡頭，搜尋不會自動設定紅色目標點。
 13. `SystemCheckUtil` 的開發者、位置與 App 設定跳轉有 fallback；隱私政策連結使用自訂網域，隱私頁已列出 Google Maps SDK for Android。
@@ -275,6 +274,12 @@
 8. 目前建置工具鏈為 AGP 9.3.2、Gradle 9.7.1、Kotlin 2.4.10；調整為 `minSdk 31`、`targetSdk 37` 與 Java/Kotlin JVM target 21 後，尚待重新執行 `testDebugUnitTest`、`assembleDebug` 與 `lintDebug` 驗證。
 9. `minSdk` 目前文件與 `app/build.gradle.kts` 都應以 31 為準，因此 Android 12 以下裝置不在支援範圍；原先因 minSdk 28 而出現的 API 30／31 版本防護 lint 項目不再適用。
 
+## 2026-11-28 回歸修正補充
+
+- 設定頁返回時 `MapView` 已依保存的鏡頭位置還原；漂移圈隨地圖建立與設定變化重新繪製。輸入座標可使用 IME Done 套用，並移動鏡頭和收起鍵盤。
+- 執行中套用新目標會立即更新程序內位置並喚醒 provider 更新迴圈，保留既有自動停止倒數；漂移半徑 1 公尺時使用較小的最小步長。座標輸入支援外層括號與全形逗號。
+- 模擬中開啟真實高度會提示停止後更新；Google Play Services mock 的啟用、位置更新與停用改用非阻塞回呼串行處理；位置會合併成最新值，GMS 若不完成 Task，後續 Fused 操作會等待，仍需裝置驗證。
+- `assembleDebug`、`lintDebug` 與 `testDebugUnitTest` 已通過；地圖、服務回收、Fused mock 與倒數行為尚未經實機驗證。
 ## 建議的後續維護方向
 
 1. 修正 `README.md` 與繁體中文字串的編碼／內容。

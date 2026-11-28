@@ -61,4 +61,5 @@
     <string name="open_privacy_policy">打开隐私政策</string>
     <string name="coordinates_example">例如 25.0330, 121.5654</string>
     <string name="search_result_shown">已显示搜索结果；请点击地图将位置设为目标。</string>
+    <string name="altitude_after_stop">停止模拟后将更新真实高度。</string>
 </resources>

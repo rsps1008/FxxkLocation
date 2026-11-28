@@ -32,6 +32,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.rsps1008.fxxklocation.R
+import com.rsps1008.fxxklocation.data.state.MockLocationRuntimeState
 import com.rsps1008.fxxklocation.util.SystemCheckUtil
 import com.rsps1008.fxxklocation.viewmodel.SettingsViewModel
 import kotlinx.coroutines.delay
@@ -140,11 +141,7 @@ fun SettingsScreen(
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(8.dp)) {
                         StatusItem(stringResource(R.string.location_permission), hasPermission) {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                                locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
-                            } else {
-                                SystemCheckUtil.openAppSettings(context)
-                            }
+                            locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
                         }
                         StatusItem(stringResource(R.string.notification_permission), hasNotificationPermission) {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -330,7 +327,12 @@ fun SettingsScreen(
                     }
                     Switch(
                         checked = useRealAltitude,
-                        onCheckedChange = { viewModel.setUseRealAltitude(it) }
+                        onCheckedChange = {
+                            viewModel.setUseRealAltitude(it)
+                            if (it && MockLocationRuntimeState.currentLocation.value != null) {
+                                Toast.makeText(context, R.string.altitude_after_stop, Toast.LENGTH_LONG).show()
+                            }
+                        }
                     )
                 }
 

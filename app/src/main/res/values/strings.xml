@@ -60,4 +60,5 @@
     <string name="invalid_coordinates">Invalid coordinates. Enter latitude and longitude within valid ranges.</string>
     <string name="coordinates_example">e.g. 25.0330, 121.5654</string>
     <string name="search_result_shown">Search result shown. Tap the map to set it as the target.</string>
+    <string name="altitude_after_stop">Real altitude will update after mocking stops.</string>
 </resources>

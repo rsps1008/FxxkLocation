@@ -61,4 +61,5 @@
     <string name="invalid_coordinates">座標が無効です。有効な範囲内の緯度と経度を入力してください。</string>
     <string name="coordinates_example">例: 25.0330, 121.5654</string>
     <string name="search_result_shown">検索結果を表示しました。地図をタップして目標に設定してください。</string>
+    <string name="altitude_after_stop">模擬位置の停止後に実際の高度を更新します。</string>
 </resources>

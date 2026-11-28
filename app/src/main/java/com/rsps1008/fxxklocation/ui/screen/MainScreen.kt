@@ -165,6 +165,19 @@ fun MainScreen(
         hasInitializedInitialCamera = true
     }
 
+    LaunchedEffect(googleMapRef.value, driftEnabled, driftRadius, selectedLoc.latitude, selectedLoc.longitude) {
+        val map = googleMapRef.value ?: return@LaunchedEffect
+        driftCircleRef.value?.remove()
+        driftCircleRef.value = if (driftEnabled) {
+            map.addCircle(CircleOptions()
+                .center(LatLng(selectedLoc.latitude, selectedLoc.longitude))
+                .radius(driftRadius.takeIf { it.isFinite() }?.coerceIn(1.0, 10_000.0) ?: 10.0)
+                .strokeWidth(2f)
+                .strokeColor(AndroidColor.argb(150, 25, 118, 210))
+                .fillColor(AndroidColor.argb(35, 25, 118, 210)))
+        } else null
+    }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -201,6 +214,7 @@ fun MainScreen(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             googleMapRef.value = null
+            driftCircleRef.value = null
             mapViewRef.value?.onDestroy()
             mapViewRef.value = null
         }
@@ -250,7 +264,7 @@ fun MainScreen(
                 .padding(padding)
                 .fillMaxSize()
                 .padding(horizontal = 8.dp, vertical = 0.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // Google Maps section
             ElevatedCard(
@@ -313,26 +327,6 @@ fun MainScreen(
                         },
                         update = {
                             targetMarkerRef.value?.position = LatLng(selectedLoc.latitude, selectedLoc.longitude)
-                            if (driftEnabled) {
-                                val center = LatLng(selectedLoc.latitude, selectedLoc.longitude)
-                                val circle = driftCircleRef.value
-                                if (circle == null) {
-                                    driftCircleRef.value = googleMapRef.value?.addCircle(
-                                        CircleOptions()
-                                            .center(center)
-                                            .radius(driftRadius.coerceIn(1.0, 10_000.0))
-                                            .strokeWidth(2f)
-                                            .strokeColor(AndroidColor.argb(150, 25, 118, 210))
-                                            .fillColor(AndroidColor.argb(35, 25, 118, 210))
-                                    )
-                                } else {
-                                    circle.center = center
-                                    circle.radius = driftRadius.coerceIn(1.0, 10_000.0)
-                                }
-                            } else {
-                                driftCircleRef.value?.remove()
-                                driftCircleRef.value = null
-                            }
                             val location = currentLocation
                             if (location == null) {
                                 currentMarkerRef.value?.remove()
@@ -425,6 +419,12 @@ fun MainScreen(
                     onValueChange = { coordinateQuery = it },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = {
+                        viewModel.setTargetCoordinates(coordinateQuery)
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
+                    }),
                     label = { Text(stringResource(R.string.coordinates_input)) },
                     placeholder = { Text(stringResource(R.string.coordinates_example)) }
                 )
@@ -459,9 +459,9 @@ fun MainScreen(
                     enabled = !isApplied,
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isApplied) Color.LightGray else MaterialTheme.colorScheme.primaryContainer,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        disabledContainerColor = Color.LightGray,
+                        disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                         disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     ),
                     contentPadding = PaddingValues(0.dp),
