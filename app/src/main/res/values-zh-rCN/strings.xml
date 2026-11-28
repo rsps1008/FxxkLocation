@@ -42,4 +42,23 @@
     <string name="location_permission_required">需要位置权限。</string>
     <string name="enable_gps_first">请先开启 GPS。</string>
     <string name="unable_to_get_current_location">此设备无法取得当前位置。</string>
+    <string name="clear">清除</string>
+    <string name="mock_running">模拟位置运行中</string>
+    <string name="target_coordinates">目标：%1$.5f, %2$.5f · %3$.1f 米</string>
+    <string name="no_browser_available">找不到可打开链接的浏览器。</string>
+    <string name="coordinates_input">坐标（纬度，经度）</string>
+    <string name="set_target">设为目标</string>
+    <string name="apply_location">应用位置</string>
+    <string name="invalid_coordinates">坐标无效，请输入有效范围内的纬度与经度。</string>
+    <string name="search_place_label">搜索地点（不支持精确搜索）</string>
+    <string name="search_place_hint">输入地标或地址</string>
+    <string name="search_place_button">搜索地点</string>
+    <string name="search_place_empty">请输入地标或地址。</string>
+    <string name="search_place_not_found">找不到匹配的地点。</string>
+    <string name="search_place_failed">暂时无法搜索地点，请稍后再试。</string>
+    <string name="privacy_policy">隐私政策</string>
+    <string name="privacy_policy_desc">查看 App 如何处理位置、通知与服务数据。</string>
+    <string name="open_privacy_policy">打开隐私政策</string>
+    <string name="coordinates_example">例如 25.0330, 121.5654</string>
+    <string name="search_result_shown">已显示搜索结果；请点击地图将位置设为目标。</string>
 </resources>

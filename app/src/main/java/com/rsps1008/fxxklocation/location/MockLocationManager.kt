@@ -4,11 +4,15 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.location.Location
 import android.location.LocationManager
+import android.location.Criteria
 import android.os.SystemClock
 import android.util.Log
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationServices
 import com.rsps1008.fxxklocation.data.model.LocationData
+import com.google.android.gms.tasks.Tasks
+import android.location.provider.ProviderProperties
+import java.util.concurrent.TimeUnit
 import kotlin.math.hypot
 import kotlin.math.cos
 import kotlin.math.sin
@@ -25,6 +29,8 @@ class MockLocationManager(private val context: Context) {
         "fused" // 許多 WebView 會直接使用融合定位來源
     )
     private val activeProviders = mutableListOf<String>()
+    private var fusedMockModeEnabled = false
+    private var useFusedMock = true
 
     companion object {
         private const val TAG = "MockLocationManager"
@@ -34,6 +40,15 @@ class MockLocationManager(private val context: Context) {
     @Synchronized
     fun startMock() {
         activeProviders.clear()
+        if (useFusedMock) {
+            try {
+                Tasks.await(fusedLocationClient.setMockMode(true), 3, TimeUnit.SECONDS)
+                fusedMockModeEnabled = true
+            } catch (e: Exception) {
+                fusedMockModeEnabled = false
+                Log.w(TAG, "Unable to enable Fused Location mock mode; using test providers", e)
+            }
+        }
         providers.forEach { provider ->
             var providerAdded = false
             try {
@@ -42,22 +57,18 @@ class MockLocationManager(private val context: Context) {
                     locationManager.removeTestProvider(provider)
                 } catch (e: Exception) {}
 
-                val requiresNetwork = provider == LocationManager.NETWORK_PROVIDER || provider == "fused"
-                val requiresSatellite = provider == LocationManager.GPS_PROVIDER || provider == "fused"
-                val requiresCell = provider == LocationManager.NETWORK_PROVIDER
-
-                locationManager.addTestProvider(
-                    provider,
-                    requiresNetwork,
-                    requiresSatellite,
-                    requiresCell,
-                    false, // hasMonetaryCost
-                    true,  // supportsAltitude
-                    true,  // supportsSpeed
-                    true,  // supportsBearing
-                    1,     // powerRequirement (POWER_LOW)
-                    1      // accuracy (ACCURACY_FINE)
-                )
+                val properties = ProviderProperties.Builder()
+                    .setHasNetworkRequirement(provider == LocationManager.NETWORK_PROVIDER || provider == "fused")
+                    .setHasSatelliteRequirement(provider == LocationManager.GPS_PROVIDER || provider == "fused")
+                    .setHasCellRequirement(provider == LocationManager.NETWORK_PROVIDER)
+                    .setHasMonetaryCost(false)
+                    .setHasAltitudeSupport(true)
+                    .setHasSpeedSupport(true)
+                    .setHasBearingSupport(true)
+                    .setPowerUsage(ProviderProperties.POWER_USAGE_LOW)
+                    .setAccuracy(ProviderProperties.ACCURACY_FINE)
+                    .build()
+                locationManager.addTestProvider(provider, properties)
                 providerAdded = true
                 locationManager.setTestProviderEnabled(provider, true)
                 activeProviders += provider
@@ -74,6 +85,29 @@ class MockLocationManager(private val context: Context) {
         }
     }
 
+    @SuppressLint("MissingPermission")
+    @Synchronized
+    fun setUseFusedMock(enabled: Boolean) {
+        if (useFusedMock == enabled) return
+        useFusedMock = enabled
+        if (enabled && activeProviders.isNotEmpty() && !fusedMockModeEnabled) {
+            try {
+                Tasks.await(fusedLocationClient.setMockMode(true), 3, TimeUnit.SECONDS)
+                fusedMockModeEnabled = true
+            } catch (e: Exception) {
+                Log.w(TAG, "Unable to enable Fused Location mock mode", e)
+            }
+        } else if (!enabled && fusedMockModeEnabled) {
+            try {
+                Tasks.await(fusedLocationClient.setMockMode(false), 3, TimeUnit.SECONDS)
+                fusedMockModeEnabled = false
+            } catch (e: Exception) {
+                Log.w(TAG, "Unable to disable Fused Location mock mode", e)
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
     @Synchronized
     fun stopMock() {
         val providersToStop = activeProviders.toList()
@@ -85,38 +119,33 @@ class MockLocationManager(private val context: Context) {
                 // Provider not found
             }
         }
+        if (fusedMockModeEnabled) {
+            try {
+                Tasks.await(fusedLocationClient.setMockMode(false), 3, TimeUnit.SECONDS)
+                fusedMockModeEnabled = false
+            } catch (e: Exception) {
+                Log.w(TAG, "Unable to disable Fused Location mock mode", e)
+            }
+        }
     }
 
+    @SuppressLint("MissingPermission")
     @Synchronized
     fun updateMockLocation(locationData: LocationData) {
         val currentTime = System.currentTimeMillis()
         val elapsedNanos = SystemClock.elapsedRealtimeNanos()
 
-        activeProviders.forEach { provider ->
-            val mockLocation = Location(provider).apply {
-                latitude = locationData.latitude
-                longitude = locationData.longitude
-                altitude = locationData.altitude
-                time = currentTime
-                elapsedRealtimeNanos = elapsedNanos
-                
-                // 設定極高的精度，讓 WebView 引擎強制採信這筆數據
-                accuracy = 1.0f 
-                try {
-                    setVerticalAccuracyMeters(1.0f)
-                } catch (e: NoSuchMethodError) {}
-                
-                // 即使靜止也給予微小的速度，模擬真實傳感器活耀狀態
-                speed = 0.0f
-                bearing = 0.0f
-                
-                isMock = true
-                
-                // 額外標記，部分 WebView 內核會檢查 bundle
-                val bundle = android.os.Bundle()
-                bundle.putBoolean("mockLocation", true)
-                extras = bundle
+        if (useFusedMock && fusedMockModeEnabled) {
+            val fusedLocation = createMockLocation("fused", locationData, currentTime, elapsedNanos)
+            try {
+                Tasks.await(fusedLocationClient.setMockLocation(fusedLocation), 3, TimeUnit.SECONDS)
+            } catch (e: Exception) {
+                Log.w(TAG, "Unable to update Fused Location mock", e)
             }
+        }
+
+        activeProviders.forEach { provider ->
+            val mockLocation = createMockLocation(provider, locationData, currentTime, elapsedNanos)
             try {
                 locationManager.setTestProviderLocation(provider, mockLocation)
             } catch (e: Exception) {
@@ -125,12 +154,32 @@ class MockLocationManager(private val context: Context) {
         }
     }
 
+    private fun createMockLocation(
+        provider: String,
+        locationData: LocationData,
+        timeMillis: Long,
+        elapsedRealtimeNanos: Long
+    ) = Location(provider).apply {
+        latitude = locationData.latitude
+        longitude = locationData.longitude
+        altitude = locationData.altitude
+        time = timeMillis
+        this.elapsedRealtimeNanos = elapsedRealtimeNanos
+        accuracy = 1.0f
+        try { setVerticalAccuracyMeters(1.0f) } catch (_: NoSuchMethodError) { }
+        speed = 0.0f
+        bearing = 0.0f
+        isMock = true
+        extras = android.os.Bundle().apply { putBoolean("mockLocation", true) }
+    }
+
     fun generateRandomWalkLocation(
         anchor: LocationData,
         previous: LocationData,
         radiusInMeters: Double
     ): LocationData {
-        val maxStepMeters = (radiusInMeters * 0.18).coerceAtLeast(2.0)
+        val safeRadius = radiusInMeters.takeIf { it.isFinite() }?.coerceIn(1.0, 10_000.0) ?: 10.0
+        val maxStepMeters = (safeRadius * 0.18).coerceAtLeast(2.0)
         val stepMeters = maxStepMeters * (0.35 + Math.random() * 0.65)
         val angle = 2 * Math.PI * Math.random()
 
@@ -144,8 +193,8 @@ class MockLocationManager(private val context: Context) {
         var candidateDy = dyFromAnchor + (stepMeters * sin(angle))
         val distanceFromAnchor = hypot(candidateDx, candidateDy)
 
-        if (distanceFromAnchor > radiusInMeters) {
-            val inwardScale = (radiusInMeters * 0.98) / distanceFromAnchor
+        if (distanceFromAnchor > safeRadius) {
+            val inwardScale = (safeRadius * 0.98) / distanceFromAnchor
             candidateDx *= inwardScale
             candidateDy *= inwardScale
         }

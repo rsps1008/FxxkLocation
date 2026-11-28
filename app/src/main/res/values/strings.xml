@@ -50,4 +50,14 @@
     <string name="location_permission_required">Location permission is required.</string>
     <string name="enable_gps_first">Please enable GPS first.</string>
     <string name="unable_to_get_current_location">Unable to get current location on this device.</string>
+    <string name="clear">Clear</string>
+    <string name="mock_running">Mock location running</string>
+    <string name="target_coordinates">Target: %1$.5f, %2$.5f · %3$.1f m</string>
+    <string name="no_browser_available">No browser is available to open this link.</string>
+    <string name="coordinates_input">Coordinates (latitude, longitude)</string>
+    <string name="set_target">Set target</string>
+    <string name="apply_location">Apply location</string>
+    <string name="invalid_coordinates">Invalid coordinates. Enter latitude and longitude within valid ranges.</string>
+    <string name="coordinates_example">e.g. 25.0330, 121.5654</string>
+    <string name="search_result_shown">Search result shown. Tap the map to set it as the target.</string>
 </resources>

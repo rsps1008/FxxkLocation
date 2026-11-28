@@ -28,6 +28,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
@@ -49,6 +50,7 @@ class MockLocationService : Service() {
     private var stopJob: Job? = null
     private var latestMockLocation: LocationData? = null
     private var stopRequested = false
+    @Volatile private var isPaused = false
     private var latestStartId = 0
     private val snapshotPolicy = CurrentLocationSnapshotPolicy(LOCATION_SNAPSHOT_INTERVAL_MILLIS)
 
@@ -102,11 +104,13 @@ class MockLocationService : Service() {
                 startMocking(LocationData(lat, lng, alt))
             }
             ACTION_PAUSE_MOCK -> {
+                isPaused = true
                 enqueueProviderOperation("pause") {
                     mockLocationManager.stopMock()
                 }
             }
             ACTION_RESUME_MOCK -> {
+                isPaused = false
                 enqueueProviderOperation("resume") {
                     mockLocationManager.startMock()
                 }
@@ -126,6 +130,7 @@ class MockLocationService : Service() {
         }.distinctUntilChanged()
 
         mockJob?.cancel()
+        isPaused = false
         stopRequested = false
         MockLocationRuntimeState.clearStopRequest()
         snapshotPolicy.reset()
@@ -134,7 +139,9 @@ class MockLocationService : Service() {
 
         mockJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
+                val useFusedMock = settingsStore.useGooglePlayServices.first()
                 runProviderOperation {
+                    mockLocationManager.setUseFusedMock(useFusedMock)
                     mockLocationManager.startMock()
                 }
                 var driftConfig = driftConfigFlow.first()
@@ -157,17 +164,34 @@ class MockLocationService : Service() {
                     // Auto-stop logic
                     launch {
                         try {
-                            val autoStop = settingsStore.enableAutoStop.first()
-                            if (autoStop) {
-                                val minutes = settingsStore.autoStopMinutes.first()
-                                if (minutes > 0) {
-                                    for (i in minutes downTo 1) {
-                                        updateNotification(i)
+                            settingsStore.useGooglePlayServices.distinctUntilChanged().collect { enabled ->
+                                runProviderOperation { mockLocationManager.setUseFusedMock(enabled) }
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Fused Location setting observation stopped", e)
+                        }
+                    }
+
+                    launch {
+                        try {
+                            combine(
+                                settingsStore.enableAutoStop,
+                                settingsStore.autoStopMinutes
+                            ) { enabled, minutes -> enabled to minutes }
+                                .distinctUntilChanged()
+                                .collectLatest { (enabled, minutes) ->
+                                    if (!enabled || minutes !in 1..1440) {
+                                        updateNotification()
+                                        return@collectLatest
+                                    }
+                                    for (remaining in minutes downTo 1) {
+                                        updateNotification(remaining)
                                         delay(60L * 1000L)
                                     }
                                     stopMocking()
                                 }
-                            }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -193,6 +217,10 @@ class MockLocationService : Service() {
                     }
 
                     while (true) {
+                        if (isPaused) {
+                            delay(2000)
+                            continue
+                        }
                         val anchor = center
                         val previous = currentPosition
                         val enabled = driftConfig.enabled

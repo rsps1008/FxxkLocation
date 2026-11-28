@@ -74,11 +74,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         _hasNotificationPermission.value = SystemCheckUtil.hasNotificationPermission(context)
         _isIgnoringBatteryOptimizations.value = SystemCheckUtil.isIgnoringBatteryOptimizations(context)
         
-        viewModelScope.launch {
-            if (settingsStore.useRealAltitude.first()) {
-                refreshAltitude()
-            }
-        }
     }
 
     fun refreshStatusAfterTransition() {
@@ -102,6 +97,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setDriftRadius(radius: Double) {
+        if (!radius.isFinite() || radius !in 1.0..10_000.0) return
         viewModelScope.launch {
             settingsStore.setDriftRadius(radius)
         }
@@ -123,6 +119,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setManualAltitude(altitude: Double) {
+        if (!altitude.isFinite() || altitude !in -12_000.0..100_000.0) return
         viewModelScope.launch {
             settingsStore.setLastAltitudeValue(altitude)
         }
@@ -135,6 +132,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setAutoStopMinutes(minutes: Int) {
+        if (minutes !in 1..1440) return
         viewModelScope.launch {
             settingsStore.setAutoStopMinutes(minutes)
         }
@@ -152,14 +150,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         
         viewModelScope.launch {
             val wasMocking = settingsStore.isMocking.first()
-            if (wasMocking) {
-                // To get real location, we need to pause mock (remove test provider)
-                val pauseIntent = Intent(context, MockLocationService::class.java).apply {
-                    action = MockLocationService.ACTION_PAUSE_MOCK
-                }
-                context.startService(pauseIntent)
-                delay(1000) // Brief delay to let provider removal take effect
-            }
+            // Never remove mock providers to refresh altitude: other apps could
+            // observe the real location, and restarting would reset service timers.
+            if (wasMocking) return@launch
 
             val useFLP = settingsStore.useGooglePlayServices.first()
             if (useFLP) {

@@ -62,18 +62,30 @@ object SystemCheckUtil {
     }
 
     fun openDevelopmentSettings(context: Context) {
-        context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+        try {
+            context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+        } catch (_: Exception) {
+            openAppSettings(context)
+        }
     }
 
     fun openLocationSettings(context: Context) {
-        context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+        try {
+            context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+        } catch (_: Exception) {
+            openAppSettings(context)
+        }
     }
 
     fun openAppSettings(context: Context) {
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
             data = Uri.fromParts("package", context.packageName, null)
         }
-        context.startActivity(intent)
+        try {
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            try { context.startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (_: Exception) { }
+        }
     }
 
     fun openBatteryOptimizationSettings(context: Context) {

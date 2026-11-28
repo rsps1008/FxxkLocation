@@ -51,4 +51,14 @@
     <string name="location_permission_required">위치 권한이 필요합니다.</string>
     <string name="enable_gps_first">먼저 GPS를 켜 주세요.</string>
     <string name="unable_to_get_current_location">이 기기에서는 현재 위치를 가져올 수 없습니다.</string>
+    <string name="clear">지우기</string>
+    <string name="mock_running">모의 위치 실행 중</string>
+    <string name="target_coordinates">목표: %1$.5f, %2$.5f · %3$.1f m</string>
+    <string name="no_browser_available">링크를 열 브라우저가 없습니다.</string>
+    <string name="coordinates_input">좌표(위도, 경도)</string>
+    <string name="set_target">목표로 설정</string>
+    <string name="apply_location">위치 적용</string>
+    <string name="invalid_coordinates">좌표가 올바르지 않습니다. 유효한 범위의 위도와 경도를 입력하세요.</string>
+    <string name="coordinates_example">예: 25.0330, 121.5654</string>
+    <string name="search_result_shown">검색 결과를 표시했습니다. 지도를 탭해 목표로 설정하세요.</string>
 </resources>

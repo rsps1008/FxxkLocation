@@ -2,6 +2,7 @@ package com.rsps1008.fxxklocation.viewmodel
 
 import android.annotation.SuppressLint
 import android.app.Application
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.location.Location
@@ -10,6 +11,7 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.app.LocaleManagerCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.android.gms.location.LocationServices
@@ -29,8 +31,10 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -49,6 +53,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val context = application.applicationContext
     private val settingsStore = SettingsStore(context)
+    val driftEnabled = settingsStore.enableDrift.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val driftRadius = settingsStore.driftRadius.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 10.0)
 
     var selectedLocation by mutableStateOf(LocationData(25.0330, 121.5654)) // Default to Taipei 101
         private set
@@ -90,6 +96,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _cameraLocations = MutableSharedFlow<Location>(extraBufferCapacity = 1)
     val cameraLocations = _cameraLocations.asSharedFlow()
+    private val _isSearching = MutableStateFlow(false)
+    val isSearching = _isSearching.asStateFlow()
 
     private val _currentLocation = MutableStateFlow<LocationData?>(null)
     val currentLocation = _currentLocation.asStateFlow()
@@ -124,6 +132,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     isStopRequested = MockLocationRuntimeState.isStopRequested.value,
                     isMockAppSet = _isMockAppSet.value,
                     hasPermission = _hasPermission.value,
+                    isGpsEnabled = _isGpsEnabled.value,
                     isIgnoringBatteryOptimizations = _isIgnoringBatteryOptimizations.value,
                     hasNotificationPermission = _hasNotificationPermission.value
                 )
@@ -140,15 +149,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             var previousMocking = false
             settingsStore.isMocking.collect { mocking ->
-                _isMocking.value = mocking
-                if (!mocking) {
+                val serviceRunning = if (mocking) isMockServiceRunning() else false
+                val activeMocking = mocking && serviceRunning
+                _isMocking.value = activeMocking
+                if (!activeMocking) {
                     _isApplied.value = false
+                } else if (_hasLoadedInitialSelectedLocation.value) {
+                    _isApplied.value = true
                 }
-                if (previousMocking && !mocking) {
+                if (mocking && !serviceRunning) {
+                    viewModelScope.launch { settingsStore.setIsMocking(false) }
+                }
+                if (previousMocking && !activeMocking) {
                     refreshRealLocationAfterMockStopped()
                 }
-                previousMocking = mocking
+                previousMocking = activeMocking
             }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun isMockServiceRunning(): Boolean {
+        val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        return activityManager.getRunningServices(Int.MAX_VALUE).any {
+            it.service.className == MockLocationService::class.java.name
         }
     }
 
@@ -163,9 +187,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     selectedLocation = selectedLocation.copy(latitude = lastLat, longitude = lastLng)
                 }
                 _hasLoadedInitialSelectedLocation.value = true
+                if (_isMocking.value) _isApplied.value = true
 
                 // If "use real altitude" is enabled, refresh it on start
-                if (settingsStore.useRealAltitude.first()) {
+                if (settingsStore.useRealAltitude.first() && !_isMocking.value) {
                     refreshRealAltitude()
                 }
             } finally {
@@ -254,9 +279,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     @SuppressLint("MissingPermission")
     private fun refreshRealAltitude() {
-        if (!_hasPermission.value) return
+        if (!_hasPermission.value || _isMocking.value) return
         
         viewModelScope.launch {
+            if (settingsStore.isMocking.first()) return@launch
             val wasMocking = _isMocking.value
             if (wasMocking) {
                 // To get real location, we need to pause mock (remove test provider)
@@ -386,6 +412,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setTargetCoordinates(input: String) {
+        val parts = input.trim().split(Regex("[,\\s]+"))
+        val latitude = parts.getOrNull(0)?.toDoubleOrNull()
+        val longitude = parts.getOrNull(1)?.toDoubleOrNull()
+        if (parts.size != 2 || latitude == null || longitude == null ||
+            !latitude.isFinite() || !longitude.isFinite() || latitude !in -90.0..90.0 || longitude !in -180.0..180.0
+        ) {
+            _messages.tryEmit(R.string.invalid_coordinates)
+            return
+        }
+        updateSelectedLocation(latitude, longitude)
+        emitCameraLocation(Location("coordinates").apply {
+            this.latitude = latitude
+            this.longitude = longitude
+        })
+    }
+
     fun searchPlace(query: String) {
         searchJob?.cancel()
         searchJob = null
@@ -396,6 +439,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
+        _isSearching.value = true
         searchJob = viewModelScope.launch(Dispatchers.IO) {
             try {
                 ensureActive()
@@ -407,6 +451,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: Exception) {
                 ensureActive()
                 publishSearchResultIfLatest(generation, location = null, failed = true)
+            } finally {
+                withContext(Dispatchers.Main) {
+                    if (generation == searchGeneration.get()) _isSearching.value = false
+                }
             }
         }
     }
@@ -420,7 +468,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (generation != searchGeneration.get()) return@withContext
 
             when {
-                location != null -> emitCameraLocation(location)
+                location != null -> {
+                    emitCameraLocation(location)
+                    _messages.tryEmit(R.string.search_result_shown)
+                }
                 failed -> _messages.tryEmit(R.string.search_place_failed)
                 else -> _messages.tryEmit(R.string.search_place_not_found)
             }
@@ -655,7 +706,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 "${context.packageName}/1.0 (Fake Location)"
             )
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("Accept-Language", "zh-TW,zh;q=0.9,en;q=0.8")
+            val systemLocale = LocaleManagerCompat.getSystemLocales(context).get(0)
+                ?: java.util.Locale.getDefault()
+            val searchLanguage = if (systemLocale.language.equals("zh", ignoreCase = true)) {
+                "zh-TW"
+            } else {
+                systemLocale.toLanguageTag().ifBlank { "en" }
+            }
+            setRequestProperty("Accept-Language", searchLanguage)
         }
         return try {
             val response = readCancellableHttpResponse(connection)
@@ -676,7 +734,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
 
     fun startMock() {
-        if (!_isMockAppSet.value || !_hasPermission.value || !_isIgnoringBatteryOptimizations.value || !_hasNotificationPermission.value) return
+        if (!_isMockAppSet.value || !_hasPermission.value || !_isGpsEnabled.value || !_isIgnoringBatteryOptimizations.value || !_hasNotificationPermission.value) return
         
         val intent = Intent(context, MockLocationService::class.java).apply {
             action = MockLocationService.ACTION_START_MOCK
@@ -704,6 +762,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!_hasPermission.value || !_isGpsEnabled.value) return
 
         viewModelScope.launch {
+            val updateAltitudeFromLocation = settingsStore.useRealAltitude.first()
             val useFLP = settingsStore.useGooglePlayServices.first()
             if (useFLP) {
                 val fusedLocationClient = LocationServices.getFusedLocationProviderClient(context)
@@ -715,14 +774,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                     location = location,
                                     successMessageRes = null,
                                     updateSelectedTarget = false,
-                                    updateAltitudeFromLocation = true
+                                    updateAltitudeFromLocation = updateAltitudeFromLocation
                                 )
                             } else {
                                 applyBestLastKnownLocation(
                                     emitFailureMessage = false,
                                     successMessageRes = null,
                                     updateSelectedTarget = false,
-                                    updateAltitudeFromLocation = true,
+                                    updateAltitudeFromLocation = updateAltitudeFromLocation,
                                     resumeMockAfterLocate = false
                                 )
                             }
@@ -731,7 +790,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 emitFailureMessage = false,
                                 successMessageRes = null,
                                 updateSelectedTarget = false,
-                                updateAltitudeFromLocation = true,
+                                updateAltitudeFromLocation = updateAltitudeFromLocation,
                                 resumeMockAfterLocate = false
                             )
                         }
@@ -740,7 +799,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         emitFailureMessage = false,
                         successMessageRes = null,
                         updateSelectedTarget = false,
-                        updateAltitudeFromLocation = true,
+                        updateAltitudeFromLocation = updateAltitudeFromLocation,
                         resumeMockAfterLocate = false
                     )
                 }
@@ -757,14 +816,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 location = location,
                                 successMessageRes = null,
                                 updateSelectedTarget = false,
-                                updateAltitudeFromLocation = true
+                                updateAltitudeFromLocation = updateAltitudeFromLocation
                             )
                         } else {
                             applyBestLastKnownLocation(
                                 emitFailureMessage = false,
                                 successMessageRes = null,
                                 updateSelectedTarget = false,
-                                updateAltitudeFromLocation = true,
+                                updateAltitudeFromLocation = updateAltitudeFromLocation,
                                 resumeMockAfterLocate = false
                             )
                         }
@@ -774,7 +833,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         emitFailureMessage = false,
                         successMessageRes = null,
                         updateSelectedTarget = false,
-                        updateAltitudeFromLocation = true,
+                        updateAltitudeFromLocation = updateAltitudeFromLocation,
                         resumeMockAfterLocate = false
                     )
                 }
@@ -808,6 +867,7 @@ internal fun canAutoStart(
     isStopRequested: Boolean,
     isMockAppSet: Boolean,
     hasPermission: Boolean,
+    isGpsEnabled: Boolean = true,
     isIgnoringBatteryOptimizations: Boolean,
     hasNotificationPermission: Boolean
 ): Boolean = autoStartEnabled &&
@@ -818,5 +878,6 @@ internal fun canAutoStart(
     !isStopRequested &&
     isMockAppSet &&
     hasPermission &&
+    isGpsEnabled &&
     isIgnoringBatteryOptimizations &&
     hasNotificationPermission

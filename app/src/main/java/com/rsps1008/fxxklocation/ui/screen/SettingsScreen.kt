@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.os.Build
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -81,19 +82,19 @@ fun SettingsScreen(
     val driftRadiusInput = rememberDeferredSettingInput(
         externalValue = driftRadius,
         format = ::formatSettingDouble,
-        parse = String::toDoubleOrNull,
+        parse = ::parseDriftRadius,
         save = viewModel::setDriftRadius
     )
     val manualAltitudeInput = rememberDeferredSettingInput(
         externalValue = lastAltitude,
         format = ::formatSettingDouble,
-        parse = String::toDoubleOrNull,
+        parse = ::parseAltitude,
         save = viewModel::setManualAltitude
     )
     val autoStopMinutesInput = rememberDeferredSettingInput(
         externalValue = autoStopMinutes,
         format = Int::toString,
-        parse = String::toIntOrNull,
+        parse = ::parseAutoStopMinutes,
         save = viewModel::setAutoStopMinutes
     )
 
@@ -208,6 +209,7 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = autoStopMinutesInput.text,
                         onValueChange = autoStopMinutesInput::onTextChanged,
+                        isError = autoStopMinutesInput.text.isNotBlank() && parseAutoStopMinutes(autoStopMinutesInput.text) == null,
                         label = { Text(stringResource(R.string.stop_after_minutes)) },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -216,7 +218,7 @@ fun SettingsScreen(
                                     isFocusedNow = focusState.isFocused,
                                     externalValue = autoStopMinutes,
                                     format = Int::toString,
-                                    parse = String::toIntOrNull,
+                                    parse = ::parseAutoStopMinutes,
                                     save = viewModel::setAutoStopMinutes
                                 )
                             },
@@ -228,7 +230,7 @@ fun SettingsScreen(
                             onDone = {
                                 autoStopMinutesInput.commit(
                                     externalValue = autoStopMinutes,
-                                    parse = String::toIntOrNull,
+                                    parse = ::parseAutoStopMinutes,
                                     save = viewModel::setAutoStopMinutes
                                 )
                             }
@@ -266,6 +268,7 @@ fun SettingsScreen(
                         OutlinedTextField(
                             value = driftRadiusInput.text,
                             onValueChange = driftRadiusInput::onTextChanged,
+                            isError = driftRadiusInput.text.isNotBlank() && parseDriftRadius(driftRadiusInput.text) == null,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .onFocusChanged { focusState ->
@@ -273,7 +276,7 @@ fun SettingsScreen(
                                         isFocusedNow = focusState.isFocused,
                                         externalValue = driftRadius,
                                         format = ::formatSettingDouble,
-                                        parse = String::toDoubleOrNull,
+                                        parse = ::parseDriftRadius,
                                         save = viewModel::setDriftRadius
                                     )
                                 },
@@ -285,7 +288,7 @@ fun SettingsScreen(
                                 onDone = {
                                     driftRadiusInput.commit(
                                         externalValue = driftRadius,
-                                        parse = String::toDoubleOrNull,
+                                        parse = ::parseDriftRadius,
                                         save = viewModel::setDriftRadius
                                     )
                                 }
@@ -335,6 +338,7 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = manualAltitudeInput.text,
                         onValueChange = manualAltitudeInput::onTextChanged,
+                        isError = manualAltitudeInput.text.isNotBlank() && parseAltitude(manualAltitudeInput.text) == null,
                         label = { Text(stringResource(R.string.manual_altitude)) },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -343,7 +347,7 @@ fun SettingsScreen(
                                     isFocusedNow = focusState.isFocused,
                                     externalValue = lastAltitude,
                                     format = ::formatSettingDouble,
-                                    parse = String::toDoubleOrNull,
+                                    parse = ::parseAltitude,
                                     save = viewModel::setManualAltitude
                                 )
                             },
@@ -355,7 +359,7 @@ fun SettingsScreen(
                             onDone = {
                                 manualAltitudeInput.commit(
                                     externalValue = lastAltitude,
-                                    parse = String::toDoubleOrNull,
+                                    parse = ::parseAltitude,
                                     save = viewModel::setManualAltitude
                                 )
                             }
@@ -404,9 +408,11 @@ fun SettingsScreen(
                     onClick = {
                         val intent = Intent(
                             Intent.ACTION_VIEW,
-                            Uri.parse("https://rsps1008.github.io/FxxkLocation/privacy-policy/")
+                            Uri.parse("https://fxxklocation.rsps1008.space/privacy-policy/")
                         )
-                        context.startActivity(intent)
+                        try { context.startActivity(intent) } catch (_: android.content.ActivityNotFoundException) {
+                            Toast.makeText(context, R.string.no_browser_available, Toast.LENGTH_SHORT).show()
+                        }
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -537,6 +543,10 @@ private fun formatSettingDouble(value: Double): String = if (value % 1.0 == 0.0)
     value.toString()
 }
 
+private fun parseDriftRadius(value: String): Double? = value.toDoubleOrNull()?.takeIf { it.isFinite() && it in 1.0..10_000.0 }
+private fun parseAltitude(value: String): Double? = value.toDoubleOrNull()?.takeIf { it.isFinite() && it in -12_000.0..100_000.0 }
+private fun parseAutoStopMinutes(value: String): Int? = value.toIntOrNull()?.takeIf { it in 1..1440 }
+
 @Composable
 private fun StatusItem(label: String, isOk: Boolean, onClick: () -> Unit) {
     Row(
@@ -545,15 +555,12 @@ private fun StatusItem(label: String, isOk: Boolean, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(label, style = MaterialTheme.typography.bodyMedium)
-        Button(
-            onClick = onClick,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (isOk) Color(0xFF4CAF50) else MaterialTheme.colorScheme.error
-            ),
-            modifier = Modifier.height(32.dp),
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-        ) {
-            Text(if (isOk) stringResource(R.string.ok) else stringResource(R.string.fix), color = Color.White)
+        if (isOk) {
+            AssistChip(onClick = {}, enabled = false, label = { Text(stringResource(R.string.ok)) })
+        } else {
+            Button(onClick = onClick, modifier = Modifier.height(32.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                Text(stringResource(R.string.fix), color = Color.White)
+            }
         }
     }
 }

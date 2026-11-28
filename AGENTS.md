@@ -90,12 +90,14 @@
 - 當主畫面尚未啟動虛擬定位時，下方的 `X` 停止按鈕會維持灰階外觀，且點擊不會有反應；只有 mock 正在執行時才會真的停止。
 - 主畫面底部的勾勾／叉叉操作列保留額外底距與 navigation bar 安全區，按鈕本體改為長方形大按鈕，避免 `LargeFloatingActionButton` 造成圓形外觀，也避免在某些解析度下直接貼齊螢幕底部。
 - 主畫面現在另外會顯示一個藍色的 current location 標記，用來表示系統目前回報的位置；紅色標記則維持代表使用者選定的虛擬目標點。
+- 主畫面可輸入或貼上「緯度, 經度」設定目標，並顯示目標座標與高度；隨機漂移開啟時地圖顯示半徑範圍，搜尋欄提供清除按鈕與搜尋中回饋，搜尋結果提示需要點擊地圖才能設為目標。
+- 主畫面會標示模擬執行狀態，開始／套用位置與停止按鈕均有文字標籤；Locate Me 使用準星圖示，模擬中採灰階樣式。
 - 主畫面地圖不會再因為 `selectedLocation` 或 current location 更新而自動把鏡頭拉回去；鏡頭只會在使用者按 `Locate Me` 時主動 recenter。
 - 進入主畫面時，地圖會固定先以 `selectedLocation` 作為初始鏡頭位置；若沒有手動釘選過位置，則會落在 `selectedLocation` 的預設值，也就是台北 101。`current location` 仍會保留為藍色標記，但不再主導初始鏡頭。
 - 初始鏡頭現在要等 `MainViewModel` 把儲存的最後釘選位置載入完成後才會套用，避免畫面先以 101 定位後又鎖住不回到真正的釘選點。
 - 當 mock 正在執行時，`MainViewModel` 會避免再去刷新真實 current location，以免把 current location 狀態覆寫回真實位置；此時 `Locate Me` 會優先使用已知的 mock/current 快照，而不是重新抓真實定位。
 - 設定頁提供快速跳轉到系統權限／開發者選項／電池最佳化頁面。
-- 設定頁最下方加入了隱私政策入口，會開啟 `https://rsps1008.github.io/FxxkLocation/privacy-policy/`。
+- 設定頁最下方的隱私政策入口使用自訂網域 `https://fxxklocation.rsps1008.space/privacy-policy/`，無可用瀏覽器時會提示使用者。
 - 目前可 runtime request 的權限包含位置與通知；這兩項會先走 Android runtime permission，只有在被 OS 拒絕後才跳 App 設定頁。電池最佳化與 mock app 指定屬於系統設定流程，不是 runtime permission，但也會優先走對應的 OS 頁面，再視情況回到 App 設定頁。
 - 主畫面開始模擬時，電池最佳化會先嘗試 `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` 的 OS request；返回 App 後會在 `onResume` 再檢查一次，若裝置不支援或使用者拒絕，才改導到設定頁，且只有在電池條件處理完後才會檢查 GPS / mock app。
 - 通知權限在 Android 13+ 會優先走 OS 層級的 runtime permission request；只有在使用者拒絕或無法直接請求時，才回到 App 設定頁當 fallback。
@@ -122,7 +124,7 @@
   - 會在 `ON_RESUME` 時重新檢查系統狀態。
   - 右下角定位按鈕在虛擬定位時會以灰階樣式顯示；按下後只負責將地圖鏡頭拉回「裝置目前位置」並放大到約 `zoom 16.5`，行為接近 Google Maps 的 recenter 按鈕；它不會修改使用者手動選定的 `selectedLocation`。非 mock 狀態下會主動抓 current location，讓系統顯示定位中的提示。
   - 下方停止按鈕在 mock 尚未啟動時會是灰階外觀且不會有反應；只有 mock 正在執行時才可停止。
-  - 地圖上另外會顯示一個藍色 current location 標記，和紅色目標點分開顯示。
+  - 地圖上另外會顯示一個藍色 current location 標記，和紅色目標點分開顯示；開啟隨機漂移時顯示漂移半徑圓。
   - 地圖鏡頭不會因狀態更新自動回正，只有定位按鈕會主動 recenter。
   - 進畫面時會固定以 `selectedLocation` 當作初始鏡頭位置；`current location` 只保留為藍色標記，不再主導第一次開圖的位置。
 
@@ -209,7 +211,7 @@
 
 - `app/src/main/java/com/rsps1008/fxxklocation/location/MockLocationManager.kt`
   - 建立與移除 test providers。
-  - 對多個 provider 寫入 mock location。
+  - 對多個 `LocationManager` provider 與 Google Play Services Fused Location 寫入 mock location；Fused mock 依設定開關啟用並以同步 Task 等待操作完成。
   - 可產生隨機漫步式漂移位置，並限制在指定半徑內。
   - `startMock()`、`stopMock()` 與 `updateMockLocation()` 以 `@Synchronized` 保護，讓背景 provider 操作與服務銷毀時的清理不會同時進入 LocationManager。
   - `startMock()` 只有在 provider 成功建立並啟用後才加入 `activeProviders`；`updateMockLocation()` 只更新這些成功 provider，`stopMock()` 會清空清單，下一次啟動則重新逐一偵測。
@@ -243,16 +245,21 @@
 
 ## 已知觀察與風險
 
-1. `README.md` 的繁體中文段落目前顯示亂碼，推測是檔案編碼有問題。
-2. `app/src/main/res/values-zh-rTW/strings.xml` 目前內容也有明顯亂碼，且看起來 XML 本身可能已損壞，後續若要正式支援繁中顯示，建議優先修復。
-3. `MockLocationManager` 與部分註解內有亂碼註解，閱讀維護成本較高。
-4. 已補上目前位置快照節流策略與程序內即時狀態的單元測試；前景服務與 mock provider 的完整生命週期仍未有儀器測試驗證，本次依需求不使用實機驗證。
-5. `WRITE_EXTERNAL_STORAGE` 對目前 Android 新版本價值有限，未來可評估是否仍需要保留。
-6. 地圖目前使用 Google Maps SDK；本機建置需在 `local.properties` 加入 `MAPS_API_KEY`，並在 Google Cloud 限制金鑰的 Android package 與簽署 SHA-1。
-10. 主畫面的地標搜尋會依賴 `nominatim.openstreetmap.org`；如果該服務或網路不可用，搜尋只會失敗，不會影響既有 mock 流程。
-11. `docs/index.html` 與 `docs/privacy-policy/index.html` 屬於對外公開頁面，內容需要隨 App 實際功能同步更新，尤其是資料儲存、定位使用與第三方服務說明。
-12. 目前程式碼沒有看到付費、訂閱、廣告、遊戲或自有後端；因此使用者貼出的 Brazil / Japan / Korea 商家或付款類要求，多半只會在之後加入 IAP、付費版本或開發者帳戶條件符合時才會真正觸發。Vietnam 的網遊授權規定則與目前這個 mock location App 無直接關聯。
-12. 近期已將對外品牌改為 `Fake Location`；若要送審或重新上架，請同步確認 app 名稱、網站標題、隱私權頁、截圖與任何商店 metadata 都沒有殘留不雅字樣。
+1. `README.md` 與繁體中文字串目前為正常 UTF-8；本次新增 UI 字串已同步補入英文、繁中、簡中、日文與韓文資源。
+2. `MockLocationManager` 會同步更新 Google Play Services Fused Location mock mode/location，並保留 `LocationManager` test providers 作為 fallback；仍需留意 `Tasks.await(..., 3, TimeUnit.SECONDS)` 逾時時會阻塞 `providerDispatcher`；Google Play Services mock 會依設定頁開關啟停，test provider 使用 `ProviderProperties.Builder`。`lintDebug` 已不再回報本項 Errors。
+3. 設定頁的狀態檢查不會自動刷新真實高度；使用者開啟真實高度設定時，若 mock 正在執行也不會移除 provider 或重啟服務，以避免短暫暴露真實位置及重置服務倒數／漂移狀態（惟模擬進行中開啟真實高度時會靜默略過刷新，未提示使用者需停止後才生效）。
+4. `MockLocationService` 會持續觀察自動停止開關與分鐘數；設定變更會重新套用倒數，停用或數值無效時通知回復一般執行狀態。若服務非經由 `stopMocking()` 而是被系統回收終止（`onDestroy`），DataStore 的 `IS_MOCKING` 可能殘留 `true`。
+5. 停止模擬後只有 `useRealAltitude = true` 時才以真實位置更新儲存高度；手動高度不會被停止流程覆寫。
+6. App 重開時若 `settingsStore.isMocking` 為 `true`，初始釘選位置載入完成後會將 `_isApplied` 設為 `true`；現在會核對 Android 正在執行的服務並清除殘留狀態，避免服務已被系統殺死但 `IS_MOCKING` 仍為 `true` 時錯誤鎖住開始按鈕。手動與自動啟動現在都會檢查 GPS。
+7. 數值設定輸入會驗證漂移半徑 `1..10000m`、自動停止 `1..1440` 分鐘及有限高度 `-12000..100000m`，欄位會對無效暫存值標示錯誤；漂移演算法本身也會防禦非有限或超界半徑（惟當 `safeRadius < 2.0`，例如 `1m` 時，`maxStepMeters` 仍保底 `2.0m`）。
+8. `MainScreen` 將 `MapView` 的 start/resume/pause/stop 對應到 Activity lifecycle，並將 `hasInitializedInitialCamera` 改為 `rememberSaveable`；設定頁返回時新建立的 `MapView` 會以 `rememberSaveable` 保存的鏡頭座標、縮放層級還原；手動座標設為目標後會移動鏡頭並收起鍵盤。
+9. 已補上目前位置快照節流策略與程序內即時狀態的單元測試（`testDebugUnitTest` 通過）；但 `./gradlew lintDebug` 已通過；仍有既有 warnings，需在升級依賴或處理 Manifest 項目時再評估。
+10. `WRITE_EXTERNAL_STORAGE` 對 `minSdk = 31` 無實際用途（程式內無外部儲存寫入），且 `SystemCheckUtil` / `MockLocationService` / `SettingsScreen` 內仍殘留數處多餘的 `SDK_INT >= M / Q` 判斷，未來可一併清理。
+11. 地圖目前使用 Google Maps SDK；本機建置需在 `local.properties` 加入 `MAPS_API_KEY`，並在 Google Cloud 限制金鑰的 Android package 與簽署 SHA-1。
+12. 主畫面的地標搜尋依賴 `nominatim.openstreetmap.org`，`Accept-Language` 依系統語系產生（中文統一使用 zh-TW），搜尋欄顯示載入狀態並可清除輸入；仍只取第一筆結果並平移鏡頭，搜尋不會自動設定紅色目標點。
+13. `SystemCheckUtil` 的開發者、位置與 App 設定跳轉有 fallback；隱私政策連結使用自訂網域，隱私頁已列出 Google Maps SDK for Android。
+14. 目前程式碼沒有看到付費、訂閱、廣告、遊戲或自有後端；因此 Brazil / Japan / Korea 商家或付款類要求多半只會在之後加入 IAP、付費版本或開發者帳戶條件符合時才會觸發。
+15. 近期已將對外品牌改為 `Fake Location`；若要送審或重新上架，請同步確認 app 名稱、網站標題、隱私權頁、截圖與任何商店 metadata 都沒有殘留不雅字樣。
 
 ## 2026-08-29 靜態優化巡檢與實作補充
 

@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
@@ -27,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -45,6 +47,9 @@ import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.GoogleMap
 import com.google.android.gms.maps.MapView
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
+import com.google.android.gms.maps.model.CameraPosition
+import com.google.android.gms.maps.model.Circle
+import com.google.android.gms.maps.model.CircleOptions
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.Marker
 import com.google.android.gms.maps.model.MarkerOptions
@@ -57,10 +62,14 @@ fun MainScreen(
     onNavigateToSettings: () -> Unit
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val isMocking by viewModel.isMocking.collectAsState()
     val isApplied by viewModel.isApplied.collectAsState()
     val currentLocation by viewModel.currentLocation.collectAsState()
     val hasLoadedInitialSelectedLocation by viewModel.hasLoadedInitialSelectedLocation.collectAsState()
+    val isSearching by viewModel.isSearching.collectAsState()
+    val driftEnabled by viewModel.driftEnabled.collectAsState()
+    val driftRadius by viewModel.driftRadius.collectAsState()
     
     val lifecycleOwner = LocalLifecycleOwner.current
     val focusManager = LocalFocusManager.current
@@ -69,11 +78,17 @@ fun MainScreen(
     var showPermissionDialog by remember { mutableStateOf(false) }
     var pendingStartMock by remember { mutableStateOf(false) }
     var awaitingBatteryOptimizationResponse by remember { mutableStateOf(false) }
-    var hasInitializedInitialCamera by remember { mutableStateOf(false) }
+    var hasInitializedInitialCamera by rememberSaveable { mutableStateOf(false) }
+    var hasSavedCameraPosition by rememberSaveable { mutableStateOf(false) }
+    var savedCameraLatitude by rememberSaveable { mutableStateOf(0.0) }
+    var savedCameraLongitude by rememberSaveable { mutableStateOf(0.0) }
+    var savedCameraZoom by rememberSaveable { mutableStateOf(15f) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var coordinateQuery by rememberSaveable { mutableStateOf("") }
     val mapViewRef = remember { mutableStateOf<MapView?>(null) }
     val googleMapRef = remember { mutableStateOf<GoogleMap?>(null) }
     val targetMarkerRef = remember { mutableStateOf<Marker?>(null) }
+    val driftCircleRef = remember { mutableStateOf<Circle?>(null) }
     val currentMarkerRef = remember { mutableStateOf<Marker?>(null) }
     val targetPinBitmap = remember(context) { createTargetPinBitmap(context) }
     val currentLocationBitmap = remember(context) { createCurrentLocationBitmap(context) }
@@ -123,9 +138,9 @@ fun MainScreen(
 
     val selectedLoc = viewModel.selectedLocation
 
-    LaunchedEffect(viewModel) {
+    LaunchedEffect(viewModel, resources) {
         viewModel.messages.collect { messageRes ->
-            Toast.makeText(context, context.getString(messageRes), Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, resources.getString(messageRes), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -136,20 +151,26 @@ fun MainScreen(
         }
     }
 
-    LaunchedEffect(googleMapRef.value, isMocking, selectedLoc.latitude, selectedLoc.longitude) {
+    LaunchedEffect(googleMapRef.value, hasLoadedInitialSelectedLocation) {
         if (hasInitializedInitialCamera || !hasLoadedInitialSelectedLocation) return@LaunchedEffect
 
         val map = googleMapRef.value ?: return@LaunchedEffect
         val initialTarget = LatLng(selectedLoc.latitude, selectedLoc.longitude)
 
         map.animateCamera(CameraUpdateFactory.newLatLngZoom(initialTarget, 15f))
+        savedCameraLatitude = selectedLoc.latitude
+        savedCameraLongitude = selectedLoc.longitude
+        savedCameraZoom = 15f
+        hasSavedCameraPosition = true
         hasInitializedInitialCamera = true
     }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
+                Lifecycle.Event.ON_START -> mapViewRef.value?.onStart()
                 Lifecycle.Event.ON_RESUME -> {
+                    mapViewRef.value?.onResume()
                     viewModel.checkStatus()
                     viewModel.refreshStatusAfterTransition()
                     viewModel.refreshBatteryOptimizationStatusAfterTransition()
@@ -171,6 +192,8 @@ fun MainScreen(
                         }
                     }
                 }
+                Lifecycle.Event.ON_PAUSE -> mapViewRef.value?.onPause()
+                Lifecycle.Event.ON_STOP -> mapViewRef.value?.onStop()
                 else -> {}
             }
         }
@@ -243,12 +266,29 @@ fun MainScreen(
                             MapView(ctx).apply {
                                 mapViewRef.value = this
                                 onCreate(null)
-                                onStart()
-                                onResume()
+                                if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) onStart()
+                                if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) onResume()
                                 getMapAsync { map ->
                                     googleMapRef.value = map
                                     map.uiSettings.isCompassEnabled = true
                                     map.uiSettings.isRotateGesturesEnabled = false
+                                    if (hasInitializedInitialCamera && hasSavedCameraPosition) {
+                                        map.moveCamera(
+                                            CameraUpdateFactory.newCameraPosition(
+                                                CameraPosition.fromLatLngZoom(
+                                                    LatLng(savedCameraLatitude, savedCameraLongitude),
+                                                    savedCameraZoom
+                                                )
+                                            )
+                                        )
+                                    }
+                                    map.setOnCameraIdleListener {
+                                        val camera = map.cameraPosition
+                                        savedCameraLatitude = camera.target.latitude
+                                        savedCameraLongitude = camera.target.longitude
+                                        savedCameraZoom = camera.zoom
+                                        hasSavedCameraPosition = true
+                                    }
                                     targetMarkerRef.value = map.addMarker(
                                         MarkerOptions()
                                             .position(LatLng(selectedLoc.latitude, selectedLoc.longitude))
@@ -273,6 +313,26 @@ fun MainScreen(
                         },
                         update = {
                             targetMarkerRef.value?.position = LatLng(selectedLoc.latitude, selectedLoc.longitude)
+                            if (driftEnabled) {
+                                val center = LatLng(selectedLoc.latitude, selectedLoc.longitude)
+                                val circle = driftCircleRef.value
+                                if (circle == null) {
+                                    driftCircleRef.value = googleMapRef.value?.addCircle(
+                                        CircleOptions()
+                                            .center(center)
+                                            .radius(driftRadius.coerceIn(1.0, 10_000.0))
+                                            .strokeWidth(2f)
+                                            .strokeColor(AndroidColor.argb(150, 25, 118, 210))
+                                            .fillColor(AndroidColor.argb(35, 25, 118, 210))
+                                    )
+                                } else {
+                                    circle.center = center
+                                    circle.radius = driftRadius.coerceIn(1.0, 10_000.0)
+                                }
+                            } else {
+                                driftCircleRef.value?.remove()
+                                driftCircleRef.value = null
+                            }
                             val location = currentLocation
                             if (location == null) {
                                 currentMarkerRef.value?.remove()
@@ -297,10 +357,10 @@ fun MainScreen(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(16.dp),
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        contentColor = MaterialTheme.colorScheme.primary
+                        containerColor = if (isMocking) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
+                        contentColor = if (isMocking) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
                     ) {
-                        Icon(Icons.Default.Place, contentDescription = stringResource(R.string.locate_me))
+                        Icon(Icons.Default.MyLocation, contentDescription = stringResource(R.string.locate_me))
                     }
                 }
             }
@@ -326,19 +386,54 @@ fun MainScreen(
                         modifier = Modifier.weight(1f),
                         singleLine = true,
                         placeholder = { Text(stringResource(R.string.search_place_hint)) },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.clear))
+                                }
+                            }
+                        },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { triggerSearch() })
                     )
                     FilledIconButton(
                         onClick = triggerSearch,
-                        enabled = searchQuery.isNotBlank(),
+                        enabled = searchQuery.isNotBlank() && !isSearching,
                         modifier = Modifier.size(56.dp)
                     ) {
-                        Icon(
-                            Icons.Default.Search,
-                            contentDescription = stringResource(R.string.search_place_button)
-                        )
+                        if (isSearching) {
+                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                        } else Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search_place_button))
                     }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (isMocking) {
+                    Text(stringResource(R.string.mock_running), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                }
+                Text(
+                    text = stringResource(R.string.target_coordinates, selectedLoc.latitude, selectedLoc.longitude, selectedLoc.altitude),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = coordinateQuery,
+                    onValueChange = { coordinateQuery = it },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.coordinates_input)) },
+                    placeholder = { Text(stringResource(R.string.coordinates_example)) }
+                )
+                FilledTonalButton(onClick = {
+                    viewModel.setTargetCoordinates(coordinateQuery)
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                }, enabled = coordinateQuery.isNotBlank()) {
+                    Text(stringResource(R.string.set_target))
                 }
             }
 
@@ -372,7 +467,10 @@ fun MainScreen(
                     contentPadding = PaddingValues(0.dp),
                     modifier = Modifier.size(width = 126.dp, height = 56.dp)
                 ) {
-                    Icon(Icons.Default.Check, stringResource(R.string.start), modifier = Modifier.size(28.dp))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Default.Check, stringResource(R.string.start), modifier = Modifier.size(22.dp))
+                        Text(stringResource(if (isMocking) R.string.apply_location else R.string.start), style = MaterialTheme.typography.labelSmall)
+                    }
                 }
 
                 Button(
@@ -396,7 +494,10 @@ fun MainScreen(
                     contentPadding = PaddingValues(0.dp),
                     modifier = Modifier.size(width = 126.dp, height = 56.dp)
                 ) {
-                    Icon(Icons.Default.Close, stringResource(R.string.stop), modifier = Modifier.size(28.dp))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Default.Close, stringResource(R.string.stop), modifier = Modifier.size(22.dp))
+                        Text(stringResource(R.string.stop), style = MaterialTheme.typography.labelSmall)
+                    }
                 }
             }
 

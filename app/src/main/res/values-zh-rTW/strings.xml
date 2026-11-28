@@ -50,4 +50,14 @@
     <string name="location_permission_required">需要位置權限。</string>
     <string name="enable_gps_first">請先開啟 GPS。</string>
     <string name="unable_to_get_current_location">此裝置無法取得目前位置。</string>
+    <string name="clear">清除</string>
+    <string name="mock_running">模擬位置執行中</string>
+    <string name="target_coordinates">目標：%1$.5f, %2$.5f · %3$.1f 公尺</string>
+    <string name="no_browser_available">找不到可開啟連結的瀏覽器。</string>
+    <string name="coordinates_input">座標（緯度，經度）</string>
+    <string name="set_target">設為目標</string>
+    <string name="apply_location">套用位置</string>
+    <string name="invalid_coordinates">座標無效，請輸入有效範圍內的緯度與經度。</string>
+    <string name="coordinates_example">例如 25.0330, 121.5654</string>
+    <string name="search_result_shown">已顯示搜尋結果；請點擊地圖將位置設為目標。</string>
 </resources>

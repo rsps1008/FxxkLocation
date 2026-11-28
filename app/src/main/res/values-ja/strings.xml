@@ -51,4 +51,14 @@
     <string name="location_permission_required">位置情報権限が必要です。</string>
     <string name="enable_gps_first">先に GPS を有効にしてください。</string>
     <string name="unable_to_get_current_location">この端末では現在地を取得できません。</string>
+    <string name="clear">クリア</string>
+    <string name="mock_running">模擬位置を実行中</string>
+    <string name="target_coordinates">目標: %1$.5f, %2$.5f · %3$.1f m</string>
+    <string name="no_browser_available">リンクを開けるブラウザーがありません。</string>
+    <string name="coordinates_input">座標（緯度, 経度）</string>
+    <string name="set_target">目標に設定</string>
+    <string name="apply_location">位置を適用</string>
+    <string name="invalid_coordinates">座標が無効です。有効な範囲内の緯度と経度を入力してください。</string>
+    <string name="coordinates_example">例: 25.0330, 121.5654</string>
+    <string name="search_result_shown">検索結果を表示しました。地図をタップして目標に設定してください。</string>
 </resources>
