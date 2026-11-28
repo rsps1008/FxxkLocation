@@ -33,8 +33,8 @@
     <string name="fix">修復</string>
     <string name="back">返回</string>
     <string name="locate_me">定位到目前位置</string>
-    <string name="search_place_label">搜尋地點（不支援精準搜尋）</string>
-    <string name="search_place_hint">輸入地標或地址</string>
+    <string name="search_place_label">搜尋地點或座標</string>
+    <string name="search_place_hint">輸入地標、地址或座標</string>
     <string name="search_place_button">搜尋地點</string>
     <string name="search_place_empty">請輸入地標或地址。</string>
     <string name="search_place_not_found">找不到符合的地點。</string>
@@ -61,4 +61,5 @@
     <string name="coordinates_example">例如 25.0330, 121.5654</string>
     <string name="search_result_shown">已顯示搜尋結果；請點擊地圖將位置設為目標。</string>
     <string name="altitude_after_stop">停止模擬後將更新真實高度。</string>
+    <string name="coordinates_search_example">座標格式：緯度, 經度，例如 25.0330, 121.5654</string>
 </resources>

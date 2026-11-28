@@ -379,10 +379,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun setTargetCoordinates(input: String) {
-        val parts = input.trim().removeSurrounding("(", ")").trim()
-            .replace(Regex("(?<=\\d)°"), "")
-            .split(Regex("[,，\\s]+"))
+    private fun setTargetCoordinates(parts: List<String>) {
         val latitude = parts.getOrNull(0)?.toDoubleOrNull()
         val longitude = parts.getOrNull(1)?.toDoubleOrNull()
         if (parts.size != 2 || latitude == null || longitude == null ||
@@ -404,7 +401,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val generation = searchGeneration.incrementAndGet()
         val trimmedQuery = query.trim()
         if (trimmedQuery.isEmpty()) {
+            _isSearching.value = false
             _messages.tryEmit(R.string.search_place_empty)
+            return
+        }
+
+        val parts = coordinateQueryParts(trimmedQuery)
+        if (parts != null) {
+            _isSearching.value = false
+            setTargetCoordinates(parts)
             return
         }
 
@@ -754,6 +759,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
+}
+
+internal fun coordinateQueryParts(input: String): List<String>? {
+    val parts = input.trim().removeSurrounding("(", ")").trim()
+        .replace(Regex("(?<=\\d)°"), "")
+        .split(Regex("[,，\\s]+"))
+    return parts.takeIf { it.size == 2 && it.all { value -> value.toDoubleOrNull() != null } }
 }
 
 internal suspend fun readCancellableHttpResponse(connection: HttpURLConnection): String {

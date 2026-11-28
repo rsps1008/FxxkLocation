@@ -33,8 +33,8 @@
     <string name="fix">Fix</string>
     <string name="back">Back</string>
     <string name="locate_me">Locate Me</string>
-    <string name="search_place_label">Search Place (No exact match)</string>
-    <string name="search_place_hint">Search a place or address</string>
+    <string name="search_place_label">Search places or coordinates</string>
+    <string name="search_place_hint">Enter a place, address, or coordinates</string>
     <string name="search_place_button">Search place</string>
     <string name="search_place_empty">Please enter a place name or address.</string>
     <string name="search_place_not_found">No matching place was found.</string>
@@ -61,4 +61,5 @@
     <string name="coordinates_example">e.g. 25.0330, 121.5654</string>
     <string name="search_result_shown">Search result shown. Tap the map to set it as the target.</string>
     <string name="altitude_after_stop">Real altitude will update after mocking stops.</string>
+    <string name="coordinates_search_example">Coordinates (latitude, longitude), e.g. 25.0330, 121.5654</string>
 </resources>

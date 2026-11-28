@@ -84,7 +84,6 @@ fun MainScreen(
     var savedCameraLongitude by rememberSaveable { mutableStateOf(0.0) }
     var savedCameraZoom by rememberSaveable { mutableStateOf(15f) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    var coordinateQuery by rememberSaveable { mutableStateOf("") }
     val mapViewRef = remember { mutableStateOf<MapView?>(null) }
     val googleMapRef = remember { mutableStateOf<GoogleMap?>(null) }
     val targetMarkerRef = remember { mutableStateOf<Marker?>(null) }
@@ -400,6 +399,11 @@ fun MainScreen(
                         } else Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search_place_button))
                     }
                 }
+                Text(
+                    text = stringResource(R.string.coordinates_search_example),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -411,30 +415,6 @@ fun MainScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = coordinateQuery,
-                    onValueChange = { coordinateQuery = it },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = {
-                        viewModel.setTargetCoordinates(coordinateQuery)
-                        keyboardController?.hide()
-                        focusManager.clearFocus()
-                    }),
-                    label = { Text(stringResource(R.string.coordinates_input)) },
-                    placeholder = { Text(stringResource(R.string.coordinates_example)) }
-                )
-                FilledTonalButton(onClick = {
-                    viewModel.setTargetCoordinates(coordinateQuery)
-                    keyboardController?.hide()
-                    focusManager.clearFocus()
-                }, enabled = coordinateQuery.isNotBlank()) {
-                    Text(stringResource(R.string.set_target))
-                }
             }
 
             // Controls

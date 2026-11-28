@@ -34,8 +34,8 @@
     <string name="fix">修復</string>
     <string name="back">戻る</string>
     <string name="locate_me">現在地へ移動</string>
-    <string name="search_place_label">場所を検索（完全一致なし）</string>
-    <string name="search_place_hint">地名または住所を入力</string>
+    <string name="search_place_label">場所または座標を検索</string>
+    <string name="search_place_hint">地名、住所または座標を入力</string>
     <string name="search_place_button">場所を検索</string>
     <string name="search_place_empty">地名または住所を入力してください。</string>
     <string name="search_place_not_found">一致する場所が見つかりませんでした。</string>
@@ -62,4 +62,5 @@
     <string name="coordinates_example">例: 25.0330, 121.5654</string>
     <string name="search_result_shown">検索結果を表示しました。地図をタップして目標に設定してください。</string>
     <string name="altitude_after_stop">模擬位置の停止後に実際の高度を更新します。</string>
+    <string name="coordinates_search_example">座標形式：緯度, 経度（例：25.0330, 121.5654）</string>
 </resources>

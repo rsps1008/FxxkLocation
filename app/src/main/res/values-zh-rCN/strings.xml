@@ -50,8 +50,8 @@
     <string name="set_target">设为目标</string>
     <string name="apply_location">应用位置</string>
     <string name="invalid_coordinates">坐标无效，请输入有效范围内的纬度与经度。</string>
-    <string name="search_place_label">搜索地点（不支持精确搜索）</string>
-    <string name="search_place_hint">输入地标或地址</string>
+    <string name="search_place_label">搜索地点或坐标</string>
+    <string name="search_place_hint">输入地标、地址或坐标</string>
     <string name="search_place_button">搜索地点</string>
     <string name="search_place_empty">请输入地标或地址。</string>
     <string name="search_place_not_found">找不到匹配的地点。</string>
@@ -62,4 +62,5 @@
     <string name="coordinates_example">例如 25.0330, 121.5654</string>
     <string name="search_result_shown">已显示搜索结果；请点击地图将位置设为目标。</string>
     <string name="altitude_after_stop">停止模拟后将更新真实高度。</string>
+    <string name="coordinates_search_example">坐标格式：纬度, 经度，例如 25.0330, 121.5654</string>
 </resources>

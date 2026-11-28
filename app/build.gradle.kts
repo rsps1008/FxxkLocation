@@ -22,7 +22,7 @@ android {
         applicationId = "com.rsps1008.fxxklocation"
         minSdk = 31
         targetSdk = 37
-        versionCode = 200
+        versionCode = 202
         versionName = "2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -31,7 +31,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
