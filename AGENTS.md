@@ -31,7 +31,7 @@
 
 - 目前地圖使用 Google Maps SDK for Android (`com.google.android.gms:play-services-maps:20.0.0`)，版本與相依別名位於 `gradle/libs.versions.toml`。
 - `MainScreen.kt` 以 Compose `AndroidView` 承載 Google Maps `MapView`，使用 Google Maps Marker 顯示紅色目標點與藍色系統目前位置；點擊地圖會更新目標座標。
-- 搜尋仍由既有 Nominatim 流程取得座標，Google 地圖只負責底圖及互動，不需要 Places API。
+- 地點／地址搜尋仍由既有 Nominatim 流程取得座標；地圖只負責底圖及互動，不需要 Places API。十進位座標與 Google Plus Code 由 App 本地解析。
 - API 金鑰由專案根目錄、已列入 `.gitignore` 的 `local.properties` 中 `MAPS_API_KEY=...` 提供，透過 Manifest placeholder 注入；不可將金鑰寫入版本控制。
 - Google Cloud 專案需啟用 Maps SDK for Android，API 金鑰建議限制 Android package `com.rsps1008.fxxklocation`、對應簽署憑證 SHA-1，且 API 限制只允許 Maps SDK for Android。
 
@@ -71,7 +71,7 @@
 ## 目前功能整理
 
 - 在主畫面以地圖選擇目標位置。
-- 可在主畫面搜尋地標或地址，搜尋結果只會平移地圖視窗，不會改動紅色選定目標點；地標或地址搜尋屬於近似搜尋；同一搜尋欄可輸入十進位座標，欄位下方顯示緯度、經度格式範例。
+- 可在主畫面搜尋地標或地址，搜尋結果只會平移地圖視窗，不會改動紅色選定目標點；地標或地址搜尋屬於近似搜尋。同一搜尋欄可輸入十進位座標、完整 Google Plus Code，或以目前選定位置為參考的短 Plus Code；座標與 Plus Code 會直接設定紅色目標點並移動鏡頭。
 - 可點擊「Locate Me」取得目前真實位置並同步更新海拔。
 - 啟動前景服務持續送出 mock location。
 - 可設定隨機漫步漂移，每 2 秒沿著上一個位置附近小步移動，並維持在設定的漂移半徑內，同時更新微幅海拔變化。
@@ -91,7 +91,7 @@
 - 當主畫面尚未啟動虛擬定位時，下方的 `X` 停止按鈕會維持灰階外觀，且點擊不會有反應；只有 mock 正在執行時才會真的停止。
 - 主畫面底部的勾勾／叉叉操作列保留額外底距與 navigation bar 安全區，按鈕本體改為長方形大按鈕，避免 `LargeFloatingActionButton` 造成圓形外觀，也避免在某些解析度下直接貼齊螢幕底部。
 - 主畫面現在另外會顯示一個藍色的 current location 標記，用來表示系統目前回報的位置；紅色標記則維持代表使用者選定的虛擬目標點。
-- 主畫面可在地點搜尋欄輸入或貼上「緯度, 經度」設定目標，並顯示目標座標與高度；隨機漂移開啟時地圖顯示半徑範圍，搜尋欄提供清除按鈕與搜尋中回饋，搜尋結果提示需要點擊地圖才能設為目標。
+- 主畫面可在地點搜尋欄輸入或貼上「緯度, 經度」、完整 Plus Code 或短 Plus Code 設定目標，並顯示目標座標與高度；隨機漂移開啟時地圖顯示半徑範圍，搜尋欄提供清除按鈕與搜尋中回饋，地名搜尋結果提示需要點擊地圖才能設為目標。
 - 主畫面會標示模擬執行狀態，開始／套用位置與停止按鈕均有文字標籤；Locate Me 使用準星圖示，模擬中採灰階樣式。
 - 主畫面地圖不會再因為 `selectedLocation` 或 current location 更新而自動把鏡頭拉回去；鏡頭只會在使用者按 `Locate Me` 時主動 recenter。
 - 進入主畫面時，地圖會固定先以 `selectedLocation` 作為初始鏡頭位置；若沒有手動釘選過位置，則會落在 `selectedLocation` 的預設值，也就是台北 101。`current location` 仍會保留為藍色標記，但不再主導初始鏡頭。
@@ -120,7 +120,7 @@
 - `app/src/main/java/com/rsps1008/fxxklocation/ui/screen/MainScreen.kt`
   - 顯示 Google Maps 地圖。
   - 點地圖可更新目標座標。
-  - 地圖與 `Locate Me` 按鈕之間有一個直接貼在背景上的地標搜尋列；標頭與框內提示分開顯示，搜尋結果會透過 OpenStreetMap Nominatim 取得座標，並只移動地圖鏡頭，不會變更 `selectedLocation`。
+  - 地圖與 `Locate Me` 按鈕之間有一個直接貼在背景上的搜尋列；地標或地址透過 OpenStreetMap Nominatim 取得座標，並只移動地圖鏡頭，不會變更 `selectedLocation`。十進位座標與 Plus Code 會本地解析，直接設定目標並移動鏡頭。
   - 可啟動／停止 mock。
   - 會在 `ON_RESUME` 時重新檢查系統狀態。
   - 右下角定位按鈕在虛擬定位時會以灰階樣式顯示；按下後只負責將地圖鏡頭拉回「裝置目前位置」並放大到約 `zoom 16.5`，行為接近 Google Maps 的 recenter 按鈕；它不會修改使用者手動選定的 `selectedLocation`。非 mock 狀態下會主動抓 current location，讓系統顯示定位中的提示。
@@ -226,6 +226,9 @@
 - `app/src/main/java/com/rsps1008/fxxklocation/util/LanguageHelper.kt`
   - 集中處理 App 語系與系統語言映射。
   - 目前觀察到的規則是：系統若為任何中文語系，就套用繁體中文；否則沿用預設語系。
+- `app/src/main/java/com/rsps1008/fxxklocation/util/PlusCode.kt`
+  - 本地解碼 Open Location Code（Google Plus Code）完整碼與短碼，輸出碼區中心座標。
+  - 短碼以目前 `selectedLocation` 作為鄰近參考位置；無效碼不攔截搜尋，會繼續走 Nominatim 地名搜尋。
 
 ## 權限與 Manifest 重點
 
@@ -256,7 +259,7 @@
 9. 已補上目前位置快照節流策略與程序內即時狀態的單元測試（`testDebugUnitTest` 通過）；但 `./gradlew lintDebug` 已通過；仍有既有 warnings，需在升級依賴或處理 Manifest 項目時再評估。
 10. 已移除未使用的 `WRITE_EXTERNAL_STORAGE` 權限，以及受 minSdk 31 涵蓋的 M／Q／S 版本判斷；Android 13 通知權限判斷仍需保留。
 11. 地圖目前使用 Google Maps SDK；本機建置需在 `local.properties` 加入 `MAPS_API_KEY`，並在 Google Cloud 限制金鑰的 Android package 與簽署 SHA-1。
-12. 主畫面的地標搜尋依賴 `nominatim.openstreetmap.org`，`Accept-Language` 依系統語系產生（中文統一使用 zh-TW），搜尋欄顯示載入狀態並可清除輸入；仍只取第一筆結果並平移鏡頭，搜尋不會自動設定紅色目標點。
+12. 主畫面的地名搜尋依賴 `nominatim.openstreetmap.org`，`Accept-Language` 依系統語系產生（中文統一使用 zh-TW），仍只取第一筆結果並平移鏡頭，搜尋不會自動設定紅色目標點。十進位座標與完整／短 Plus Code 則由 App 本地解析並設定紅色目標點；短碼以目前選定位置作為解碼參考。
 13. `SystemCheckUtil` 的開發者、位置與 App 設定跳轉有 fallback；隱私政策連結使用自訂網域，隱私頁已列出 Google Maps SDK for Android。
 14. 目前程式碼沒有看到付費、訂閱、廣告、遊戲或自有後端；因此 Brazil / Japan / Korea 商家或付款類要求多半只會在之後加入 IAP、付費版本或開發者帳戶條件符合時才會觸發。
 15. 近期已將對外品牌改為 `Fake Location`；若要送審或重新上架，請同步確認 app 名稱、網站標題、隱私權頁、截圖與任何商店 metadata 都沒有殘留不雅字樣。
@@ -270,7 +273,7 @@
 3. `MainViewModel` 的自動啟動 readiness 優化已完成：初始位置／高度載入與首次系統狀態檢查以 StateFlow 表示，移除固定延遲並處理失敗終止；自動啟動仍保留原本四個必要條件與不檢查 GPS 的既有行為，並以 DataStore／程序內狀態與 atomic claim 避免重複啟動。
 4. `MockLocationService` 的 scope／停止生命週期優化已完成：一般工作 scope 可在 `onDestroy()` 取消，最後停止 transaction 使用獨立 `stopScope` 收尾後才取消；不使用 GlobalScope、runBlocking 或主執行緒等待。
 5. 設定頁數字輸入的 DataStore 寫入優化已完成：三個欄位各自維護可保存的本地草稿，通過原有解析規則後於失焦、IME Done、短暫 debounce 或 dispose 提交，並保留編輯中的暫時字串與外部回讀隔離。
-6. `MainViewModel` 的地點搜尋取消與最新結果優化已完成：新查詢會取消舊 Job，並以 request generation 在 Main 發布前驗證最新查詢；Nominatim 的 `HttpURLConnection` 會在 Job cancellation 時主動 disconnect，取消例外會重新拋出，原有 API、解析方式、camera 行為與提示文案維持不變。
+6. `MainViewModel` 的地點搜尋取消與最新結果優化已完成：新查詢會取消舊 Job，並以 request generation 在 Main 發布前驗證最新查詢；Nominatim 的 `HttpURLConnection` 會在 Job cancellation 時主動 disconnect，取消例外會重新拋出。搜尋欄先解析座標與 Plus Code，其餘查詢沿用 Nominatim。
 7. `MainScreen` 使用 Google Maps `MapView`；其生命週期由 `AndroidView` factory 建立與 dispose 清理，若後續調整需維持 Android View 生命週期一致。
 8. 目前建置工具鏈為 AGP 9.3.2、Gradle 9.7.1、Kotlin 2.4.10；調整為 `minSdk 31`、`targetSdk 37` 與 Java/Kotlin JVM target 21 後，尚待重新執行 `testDebugUnitTest`、`assembleDebug` 與 `lintDebug` 驗證。
 9. `minSdk` 目前文件與 `app/build.gradle.kts` 都應以 31 為準，因此 Android 12 以下裝置不在支援範圍；原先因 minSdk 28 而出現的 API 30／31 版本防護 lint 項目不再適用。

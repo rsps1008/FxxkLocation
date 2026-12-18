@@ -62,5 +62,5 @@
     <string name="coordinates_example">例: 25.0330, 121.5654</string>
     <string name="search_result_shown">検索結果を表示しました。地図をタップして目標に設定してください。</string>
     <string name="altitude_after_stop">模擬位置の停止後に実際の高度を更新します。</string>
-    <string name="coordinates_search_example">座標形式：緯度, 経度（例：25.0330, 121.5654）</string>
+    <string name="coordinates_search_example">座標：25.0330, 121.5654 · Plus Code：849VCWC8+R9</string>
 </resources>

@@ -62,5 +62,5 @@
     <string name="coordinates_example">예: 25.0330, 121.5654</string>
     <string name="search_result_shown">검색 결과를 표시했습니다. 지도를 탭해 목표로 설정하세요.</string>
     <string name="altitude_after_stop">모의 위치가 중지되면 실제 고도가 업데이트됩니다.</string>
-    <string name="coordinates_search_example">좌표 형식: 위도, 경도 (예: 25.0330, 121.5654)</string>
+    <string name="coordinates_search_example">좌표: 25.0330, 121.5654 · Plus Code: 849VCWC8+R9</string>
 </resources>

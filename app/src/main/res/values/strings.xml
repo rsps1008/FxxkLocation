@@ -61,5 +61,5 @@
     <string name="coordinates_example">e.g. 25.0330, 121.5654</string>
     <string name="search_result_shown">Search result shown. Tap the map to set it as the target.</string>
     <string name="altitude_after_stop">Real altitude will update after mocking stops.</string>
-    <string name="coordinates_search_example">Coordinates (latitude, longitude), e.g. 25.0330, 121.5654</string>
+    <string name="coordinates_search_example">Coordinates: 25.0330, 121.5654 · Plus Code: 849VCWC8+R9</string>
 </resources>

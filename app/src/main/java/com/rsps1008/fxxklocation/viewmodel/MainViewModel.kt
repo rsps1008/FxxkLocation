@@ -21,6 +21,7 @@ import com.rsps1008.fxxklocation.data.model.LocationData
 import com.rsps1008.fxxklocation.data.state.MockLocationRuntimeState
 import com.rsps1008.fxxklocation.data.store.SettingsStore
 import com.rsps1008.fxxklocation.service.MockLocationService
+import com.rsps1008.fxxklocation.util.PlusCode
 import com.rsps1008.fxxklocation.util.SystemCheckUtil
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -410,6 +411,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (parts != null) {
             _isSearching.value = false
             setTargetCoordinates(parts)
+            return
+        }
+
+        val plusCodeLocation = PlusCode.decode(
+            trimmedQuery,
+            selectedLocation.latitude,
+            selectedLocation.longitude
+        )
+        if (plusCodeLocation != null) {
+            _isSearching.value = false
+            setTargetCoordinates(listOf(
+                plusCodeLocation.latitude.toString(),
+                plusCodeLocation.longitude.toString()
+            ))
             return
         }
 
