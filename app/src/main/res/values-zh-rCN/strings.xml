@@ -44,7 +44,7 @@
     <string name="unable_to_get_current_location">此设备无法取得当前位置。</string>
     <string name="clear">清除</string>
     <string name="mock_running">模拟位置运行中</string>
-    <string name="target_coordinates">目标：%1$.5f, %2$.5f · %3$.1f 米</string>
+    <string name="target_coordinates">当前坐标：%1$.5f, %2$.5f · 海拔：%3$.1f 米</string>
     <string name="no_browser_available">找不到可打开链接的浏览器。</string>
     <string name="coordinates_input">坐标（纬度，经度）</string>
     <string name="set_target">设为目标</string>
@@ -62,5 +62,5 @@
     <string name="coordinates_example">例如 25.0330, 121.5654</string>
     <string name="search_result_shown">已显示搜索结果；请点击地图将位置设为目标。</string>
     <string name="altitude_after_stop">停止模拟后将更新真实高度。</string>
-    <string name="coordinates_search_example">坐标：25.0330, 121.5654 · Plus Code：849VCWC8+R9</string>
+    <string name="coordinates_search_example">台北101 · 25.0330, 121.5654 · 2HM7+7W</string>
 </resources>

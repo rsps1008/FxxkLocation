@@ -41,7 +41,7 @@
 
 - `compileSdk = 37`
 - `targetSdk = 37`
-- `minSdk = 31`（Android 12；以新版 API 為最低支援門檻）
+- `minSdk = 31`（Android 12）；Android 11（API 30）及更舊版本不能安裝此 App。
 - Java / Kotlin JVM target：`21`
 - Android Gradle Plugin：`9.3.2`
 - Kotlin：`2.4.10`
@@ -91,7 +91,7 @@
 - 當主畫面尚未啟動虛擬定位時，下方的 `X` 停止按鈕會維持灰階外觀，且點擊不會有反應；只有 mock 正在執行時才會真的停止。
 - 主畫面底部的勾勾／叉叉操作列保留額外底距與 navigation bar 安全區，按鈕本體改為長方形大按鈕，避免 `LargeFloatingActionButton` 造成圓形外觀，也避免在某些解析度下直接貼齊螢幕底部。
 - 主畫面現在另外會顯示一個藍色的 current location 標記，用來表示系統目前回報的位置；紅色標記則維持代表使用者選定的虛擬目標點。
-- 主畫面可在地點搜尋欄輸入或貼上「緯度, 經度」、完整 Plus Code 或短 Plus Code 設定目標，並顯示目標座標與高度；隨機漂移開啟時地圖顯示半徑範圍，搜尋欄提供清除按鈕與搜尋中回饋，地名搜尋結果提示需要點擊地圖才能設為目標。
+- 主畫面可在地點搜尋欄輸入或貼上「緯度, 經度」、完整 Plus Code 或短 Plus Code 設定目標，並顯示目前座標與高度；搜尋標題右側以較小字級列出輸入格式，避免與目前座標混淆。隨機漂移開啟時地圖顯示半徑範圍，搜尋欄提供清除按鈕與搜尋中回饋，地名搜尋結果提示需要點擊地圖才能設為目標。
 - 主畫面會標示模擬執行狀態，開始／套用位置與停止按鈕均有文字標籤；Locate Me 使用準星圖示，模擬中採灰階樣式。
 - 主畫面地圖不會再因為 `selectedLocation` 或 current location 更新而自動把鏡頭拉回去；鏡頭只會在使用者按 `Locate Me` 時主動 recenter。
 - 進入主畫面時，地圖會固定先以 `selectedLocation` 作為初始鏡頭位置；若沒有手動釘選過位置，則會落在 `selectedLocation` 的預設值，也就是台北 101。`current location` 仍會保留為藍色標記，但不再主導初始鏡頭。
@@ -276,7 +276,7 @@
 6. `MainViewModel` 的地點搜尋取消與最新結果優化已完成：新查詢會取消舊 Job，並以 request generation 在 Main 發布前驗證最新查詢；Nominatim 的 `HttpURLConnection` 會在 Job cancellation 時主動 disconnect，取消例外會重新拋出。搜尋欄先解析座標與 Plus Code，其餘查詢沿用 Nominatim。
 7. `MainScreen` 使用 Google Maps `MapView`；其生命週期由 `AndroidView` factory 建立與 dispose 清理，若後續調整需維持 Android View 生命週期一致。
 8. 目前建置工具鏈為 AGP 9.3.2、Gradle 9.7.1、Kotlin 2.4.10；調整為 `minSdk 31`、`targetSdk 37` 與 Java/Kotlin JVM target 21 後，尚待重新執行 `testDebugUnitTest`、`assembleDebug` 與 `lintDebug` 驗證。
-9. `minSdk` 目前文件與 `app/build.gradle.kts` 都應以 31 為準，因此 Android 12 以下裝置不在支援範圍；原先因 minSdk 28 而出現的 API 30／31 版本防護 lint 項目不再適用。
+9. `minSdk` 目前文件與 `app/build.gradle.kts` 都是 31，因此 Android 11（API 30）及更舊版本無法安裝；原先因 minSdk 28 而出現的 API 30／31 版本防護 lint 項目不再適用。
 
 ## 2026-11-28 回歸修正補充
 

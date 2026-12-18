@@ -22,8 +22,8 @@ android {
         applicationId = "com.rsps1008.fxxklocation"
         minSdk = 31
         targetSdk = 37
-        versionCode = 202
-        versionName = "2.0"
+        versionCode = 210
+        versionName = "2.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey.get()

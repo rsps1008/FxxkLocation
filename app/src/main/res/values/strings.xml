@@ -52,7 +52,7 @@
     <string name="unable_to_get_current_location">Unable to get current location on this device.</string>
     <string name="clear">Clear</string>
     <string name="mock_running">Mock location running</string>
-    <string name="target_coordinates">Target: %1$.5f, %2$.5f · %3$.1f m</string>
+    <string name="target_coordinates">Current coordinates: %1$.5f, %2$.5f · Altitude: %3$.1f m</string>
     <string name="no_browser_available">No browser is available to open this link.</string>
     <string name="coordinates_input">Coordinates (latitude, longitude)</string>
     <string name="set_target">Set target</string>
@@ -61,5 +61,5 @@
     <string name="coordinates_example">e.g. 25.0330, 121.5654</string>
     <string name="search_result_shown">Search result shown. Tap the map to set it as the target.</string>
     <string name="altitude_after_stop">Real altitude will update after mocking stops.</string>
-    <string name="coordinates_search_example">Coordinates: 25.0330, 121.5654 · Plus Code: 849VCWC8+R9</string>
+    <string name="coordinates_search_example">Taipei 101 · 25.0330, 121.5654 · 2HM7+7W</string>
 </resources>

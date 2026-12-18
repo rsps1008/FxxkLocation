@@ -53,7 +53,7 @@
     <string name="unable_to_get_current_location">この端末では現在地を取得できません。</string>
     <string name="clear">クリア</string>
     <string name="mock_running">模擬位置を実行中</string>
-    <string name="target_coordinates">目標: %1$.5f, %2$.5f · %3$.1f m</string>
+    <string name="target_coordinates">現在の座標: %1$.5f, %2$.5f · 高度: %3$.1f m</string>
     <string name="no_browser_available">リンクを開けるブラウザーがありません。</string>
     <string name="coordinates_input">座標（緯度, 経度）</string>
     <string name="set_target">目標に設定</string>
@@ -62,5 +62,5 @@
     <string name="coordinates_example">例: 25.0330, 121.5654</string>
     <string name="search_result_shown">検索結果を表示しました。地図をタップして目標に設定してください。</string>
     <string name="altitude_after_stop">模擬位置の停止後に実際の高度を更新します。</string>
-    <string name="coordinates_search_example">座標：25.0330, 121.5654 · Plus Code：849VCWC8+R9</string>
+    <string name="coordinates_search_example">台北101 · 25.0330, 121.5654 · 2HM7+7W</string>
 </resources>
