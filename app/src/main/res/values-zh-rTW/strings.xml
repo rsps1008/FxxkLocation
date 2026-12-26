@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">Fake Location</string>
     <string name="permissions_required">需要完成系統設定</string>
-    <string name="permissions_message">若要開始模擬位置，請先在設定頁完成位置、通知、電池最佳化、GPS 與模擬應用程式等必要系統設定。</string>
+    <string name="permissions_message">若要開始模擬位置，請先在設定頁完成精確位置、通知、電池最佳化、GPS 與模擬應用程式等必要系統設定。</string>
     <string name="go_to_settings">前往設定</string>
     <string name="cancel">取消</string>
     <string name="settings">設定</string>
@@ -9,7 +9,8 @@
     <string name="start">開始</string>
     <string name="stop">停止</string>
     <string name="system_permissions">系統權限</string>
-    <string name="location_permission">位置權限</string>
+    <string name="precise_location_permission">精確位置權限</string>
+    <string name="mock_start_failed">無法啟動模擬定位。請確認已將此 App 設為模擬位置應用程式。</string>
     <string name="notification_permission">通知權限</string>
     <string name="gps_enabled">GPS 已開啟</string>
     <string name="mock_app_selected">已選擇模擬應用程式</string>

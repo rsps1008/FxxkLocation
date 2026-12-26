@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">Fake Location</string>
     <string name="permissions_required">System Setup Required</string>
-    <string name="permissions_message">To start mock location, please complete the required location, notification, battery optimization, GPS, and mock app settings in the Settings page.</string>
+    <string name="permissions_message">To start mock location, please complete the required precise location, notification, battery optimization, GPS, and mock app settings in the Settings page.</string>
     <string name="go_to_settings">Go to Settings</string>
     <string name="cancel">Cancel</string>
     <string name="settings">Settings</string>
@@ -9,7 +9,8 @@
     <string name="start">Start</string>
     <string name="stop">Stop</string>
     <string name="system_permissions">System Permissions</string>
-    <string name="location_permission">Location Permission</string>
+    <string name="precise_location_permission">Precise Location Permission</string>
+    <string name="mock_start_failed">Could not start mock location. Check that this app is selected as the mock location app.</string>
     <string name="notification_permission">Notification Permission</string>
     <string name="gps_enabled">GPS Enabled</string>
     <string name="mock_app_selected">Mock App Selected</string>

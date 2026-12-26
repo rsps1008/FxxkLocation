@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">Fake Location</string>
     <string name="permissions_required">システム設定が必要です</string>
-    <string name="permissions_message">モック位置を開始するには、設定画面で位置情報、通知、バッテリー最適化、GPS、モックアプリの各項目を完了してください。</string>
+    <string name="permissions_message">モック位置を開始するには、設定画面で正確な位置情報、通知、バッテリー最適化、GPS、モックアプリの各項目を完了してください。</string>
     <string name="go_to_settings">設定へ移動</string>
     <string name="cancel">キャンセル</string>
     <string name="settings">設定</string>
@@ -10,7 +10,8 @@
     <string name="start">開始</string>
     <string name="stop">停止</string>
     <string name="system_permissions">システム権限</string>
-    <string name="location_permission">位置情報権限</string>
+    <string name="precise_location_permission">正確な位置情報の権限</string>
+    <string name="mock_start_failed">モック位置を開始できませんでした。このアプリが仮の現在地情報アプリに選択されているか確認してください。</string>
     <string name="notification_permission">通知権限</string>
     <string name="gps_enabled">GPS 有効</string>
     <string name="mock_app_selected">モックアプリを選択済み</string>

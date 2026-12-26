@@ -66,6 +66,8 @@ fun MainScreen(
     val resources = LocalResources.current
     val isMocking by viewModel.isMocking.collectAsState()
     val isApplied by viewModel.isApplied.collectAsState()
+    val isStarting by viewModel.isStarting.collectAsState()
+    val isStopping by viewModel.isStopping.collectAsState()
     val currentLocation by viewModel.currentLocation.collectAsState()
     val hasLoadedInitialSelectedLocation by viewModel.hasLoadedInitialSelectedLocation.collectAsState()
     val isSearching by viewModel.isSearching.collectAsState()
@@ -115,11 +117,11 @@ fun MainScreen(
         }
     }
     val locationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) {
         viewModel.checkStatus()
         viewModel.refreshStatusAfterTransition()
-        if (granted) {
+        if (SystemCheckUtil.hasLocationPermission(context)) {
             attemptStartMockFlow(
                 context = context,
                 viewModel = viewModel,
@@ -448,7 +450,7 @@ fun MainScreen(
                             onBatteryOptimizationRequested = { awaitingBatteryOptimizationResponse = true }
                         )
                     },
-                    enabled = !isApplied,
+                    enabled = !isApplied && !isStarting && !isStopping,
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -467,7 +469,7 @@ fun MainScreen(
 
                 Button(
                     onClick = { if (isMocking) viewModel.stopMock() },
-                    enabled = isMocking,
+                    enabled = isMocking && !isStopping,
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (isMocking) {
@@ -570,7 +572,7 @@ private fun attemptStartMockFlow(
     pendingStartMock: Boolean,
     onPendingStartMockChanged: (Boolean) -> Unit,
     showPermissionDialog: (Boolean) -> Unit,
-    locationPermissionLauncher: ActivityResultLauncher<String>?,
+    locationPermissionLauncher: ActivityResultLauncher<Array<String>>?,
     notificationPermissionLauncher: ActivityResultLauncher<String>?,
     onBatteryOptimizationRequested: () -> Unit,
     allowBatteryOptimizationRequest: Boolean = true
@@ -579,7 +581,7 @@ private fun attemptStartMockFlow(
 
     when {
         !SystemCheckUtil.hasLocationPermission(context) -> {
-            locationPermissionLauncher?.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+            locationPermissionLauncher?.launch(SystemCheckUtil.locationPermissions())
         }
         !SystemCheckUtil.hasNotificationPermission(context) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
             notificationPermissionLauncher?.launch(Manifest.permission.POST_NOTIFICATIONS)

@@ -1,7 +1,9 @@
 package com.rsps1008.fxxklocation.data.state
 
 import com.rsps1008.fxxklocation.data.model.LocationData
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
@@ -17,6 +19,20 @@ object MockLocationRuntimeState {
     val currentLocation = _currentLocation.asStateFlow()
     private val _isStopRequested = MutableStateFlow(false)
     val isStopRequested = _isStopRequested.asStateFlow()
+    private val _isStarting = MutableStateFlow(false)
+    val isStarting = _isStarting.asStateFlow()
+    private val _startFailures = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val startFailures = _startFailures.asSharedFlow()
+
+    fun beginStart(): Boolean = _isStarting.compareAndSet(false, true)
+
+    fun finishStart() {
+        _isStarting.value = false
+    }
+
+    fun reportStartFailure() {
+        _startFailures.tryEmit(Unit)
+    }
 
     fun update(location: LocationData) {
         _currentLocation.value = location

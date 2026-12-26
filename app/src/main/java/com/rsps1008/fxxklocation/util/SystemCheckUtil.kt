@@ -15,6 +15,11 @@ import androidx.core.content.ContextCompat
 
 object SystemCheckUtil {
 
+    fun locationPermissions() = arrayOf(
+        Manifest.permission.ACCESS_FINE_LOCATION,
+        Manifest.permission.ACCESS_COARSE_LOCATION
+    )
+
     fun hasLocationPermission(context: Context): Boolean {
         return ContextCompat.checkSelfPermission(
             context,

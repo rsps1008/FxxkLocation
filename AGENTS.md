@@ -17,6 +17,7 @@
 ## 專案概覽
 
 - 專案名稱：`Fake Location`
+- 授權：MIT License，完整條款與版權聲明見專案根目錄的 `LICENSE`。
 - 類型：單模組 Android App
 - 目標：提供可持續運作的模擬定位功能，並支援較真實的漂移、海拔、自動停止與自動啟動等設定
 - 主要技術：
@@ -63,7 +64,7 @@
 
 1. 開啟開發人員選項。
 2. 將此 App 設為 mock location app。
-3. 授予定位權限。
+3. 授予精確定位權限。主畫面與設定頁同時請求精確及約略定位，只授予約略定位時仍會提示修復。
 4. Android 13+ 需授予通知權限。
 5. 建議關閉或略過電池最佳化，避免前景服務被系統回收。
 6. GPS 需開啟。
@@ -205,7 +206,7 @@
 - `app/src/main/java/com/rsps1008/fxxklocation/service/MockLocationService.kt`
   - 前景服務核心。
   - 接收 start / stop / pause / resume action。
-  - 啟動後持續推送 mock location。
+  - 任一 Android test provider 接受首筆位置，或 Google Play Services Fused 接受首筆位置後，才回報模擬中。只有 Fused 可用時最多等候 5 秒；初始化、提交失敗或超時會停止服務、清理狀態並提示，可再次啟動。
   - mock provider 仍每 2 秒更新；目前位置會先透過 `MockLocationRuntimeState` 在程序內即時同步給主畫面，再以 DataStore 初次、每 30 秒一次及停止時最後一次的節奏保存快照。
   - 停止時會以單一 DataStore transaction 同時保存最後位置並清除 `isMocking`，避免 ViewModel 提前寫入狀態造成競態。
   - 服務內的設定觀察採用 supervisor scope，各觀察支線會記錄例外而不直接留下未清理的 mock provider；停止寫入以 `stopSelfResult(startId)` 避免舊停止請求終止較新的啟動。
@@ -231,7 +232,7 @@
   - 集中處理 App 語系與系統語言映射。
   - 目前觀察到的規則是：系統若為任何中文語系，就套用繁體中文；否則沿用預設語系。
 - `app/src/main/java/com/rsps1008/fxxklocation/util/PlusCode.kt`
-  - 本地解碼 Open Location Code（Google Plus Code）完整碼與短碼，輸出碼區中心座標。
+  - 本地解碼 Open Location Code（Google Plus Code）完整碼（含合法補零碼）與短碼，輸出碼區中心座標，完整碼會檢查地理邊界。
   - 短碼以目前 `selectedLocation` 作為鄰近參考位置；無效碼不攔截搜尋，會繼續走 Nominatim 地名搜尋。
 
 ## 權限與 Manifest 重點
@@ -288,6 +289,15 @@
 - 執行中套用新目標會立即更新程序內位置並喚醒 provider 更新迴圈，保留既有自動停止倒數；漂移半徑 1 公尺時使用較小的最小步長。座標輸入與地點搜尋共用欄位，支援外層括號、度數符號與全形逗號；有效座標會直接設定目標，地名搜尋仍只移動地圖。
 - 模擬中開啟真實高度會提示停止後更新；Google Play Services mock 的啟用、位置更新與停用改用非阻塞回呼串行處理；位置會合併成最新值，GMS 若不完成 Task，後續 Fused 操作會等待，仍需裝置驗證。
 - `assembleDebug`、`lintDebug` 與 `testDebugUnitTest` 已通過；地圖、服務回收、Fused mock 與倒數行為尚未經實機驗證。
+## 2026-12-26 程式巡檢與修正
+
+- 主畫面開始模擬與設定頁的修復入口已改為在同一次請求內送出 `ACCESS_FINE_LOCATION` 和 `ACCESS_COARSE_LOCATION`，避免部分 Android 12 版本忽略請求。主畫面只有取得精確定位才繼續啟動檢查。
+- 服務會送出計算出的海拔漂移。若漂移計算期間收到新高度，使用新高度並保留本次計算的經緯度。兩條路徑均有單元測試。
+- Plus Code 新增補零碼、略去全部前綴或省略後綴的合法短碼支援，並拒絕超出地理邊界的完整碼。回歸測試涵蓋完整碼、短碼、補零、無效碼及跨日界線。
+- UI 僅在服務確認首筆位置已送出且已更新模擬狀態後顯示執行中。啟動或停止尚在處理時會暫停相應操作，失敗清理完成後可以重試。
+- 本次 `testDebugUnitTest`、`assembleDebug` 與 `lintDebug` 皆通過。另以 Google 官方測試資料核對 464 筆 Plus Code 驗證、解碼與短碼還原案例。
+- Android 17 模擬器已驗證主畫面的精確／約略定位請求、設定頁的精確定位升級、開始與停止、GPS mock 海拔漂移，以及拒絕 mock app 資格後服務退出、恢復資格後可再啟動。API 31 與 Fused 單一路徑超時仍待裝置驗證。
+
 ## 建議的後續維護方向
 
 1. 修正 `README.md` 與繁體中文字串的編碼／內容。

@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.location.Location
 import android.location.LocationManager
+import android.util.Log
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,7 +35,9 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -76,6 +79,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _isApplied = MutableStateFlow(false)
     val isApplied = _isApplied.asStateFlow()
+    val isStarting = MockLocationRuntimeState.isStarting
+    val isStopping = MockLocationRuntimeState.isStopRequested
 
     private val _hasPermission = MutableStateFlow(false)
     val hasPermission = _hasPermission.asStateFlow()
@@ -109,6 +114,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         checkStatus()
         loadLastLocation()
         syncMockingStatus()
+        viewModelScope.launch {
+            MockLocationRuntimeState.startFailures.collect {
+                _messages.tryEmit(R.string.mock_start_failed)
+            }
+        }
         syncCurrentLocation()
         refreshCurrentLocationSnapshot()
         checkAutoStart()
@@ -149,17 +159,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun syncMockingStatus() {
         viewModelScope.launch {
             var previousMocking = false
-            settingsStore.isMocking.collect { mocking ->
-                val serviceRunning = if (mocking) isMockServiceRunning() else false
-                val activeMocking = mocking && serviceRunning
+            val hasDeliveredLocation = MockLocationRuntimeState.currentLocation
+                .map { it != null }
+                .distinctUntilChanged()
+            combine(settingsStore.isMocking, hasDeliveredLocation) { mocking, delivered ->
+                mocking to delivered
+            }.collect { (mocking, delivered) ->
+                val activeMocking = mocking && delivered
                 _isMocking.value = activeMocking
                 if (!activeMocking) {
                     _isApplied.value = false
                 } else if (_hasLoadedInitialSelectedLocation.value) {
                     _isApplied.value = true
                 }
-                if (mocking && !serviceRunning) {
-                    viewModelScope.launch { settingsStore.setIsMocking(false) }
+                if (mocking && !delivered && !isStarting.value && !isStopping.value && !isMockServiceRunning()) {
+                    settingsStore.setIsMocking(false)
                 }
                 if (previousMocking && !activeMocking) {
                     refreshRealLocationAfterMockStopped()
@@ -674,6 +688,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startMock() {
         if (!_isMockAppSet.value || !_hasPermission.value || !_isGpsEnabled.value || !_isIgnoringBatteryOptimizations.value || !_hasNotificationPermission.value) return
+        if (isStarting.value || isStopping.value) return
+        val applyingNewTarget = _isMocking.value
         
         val intent = Intent(context, MockLocationService::class.java).apply {
             action = MockLocationService.ACTION_START_MOCK
@@ -681,8 +697,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             putExtra(MockLocationService.EXTRA_LONGITUDE, selectedLocation.longitude)
             putExtra(MockLocationService.EXTRA_ALTITUDE, selectedLocation.altitude)
         }
-        context.startForegroundService(intent)
-        _isApplied.value = true
+        if (!applyingNewTarget && !MockLocationRuntimeState.beginStart()) return
+        try {
+            context.startForegroundService(intent)
+            if (applyingNewTarget) _isApplied.value = true
+        } catch (e: SecurityException) {
+            onStartDispatchFailed(e)
+        } catch (e: IllegalStateException) {
+            onStartDispatchFailed(e)
+        }
+    }
+
+    private fun onStartDispatchFailed(error: RuntimeException) {
+        Log.w("MainViewModel", "Unable to start mock location service", error)
+        MockLocationRuntimeState.finishStart()
+        _messages.tryEmit(R.string.mock_start_failed)
     }
 
     fun stopMock() {

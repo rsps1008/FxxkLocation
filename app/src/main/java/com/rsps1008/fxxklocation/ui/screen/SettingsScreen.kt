@@ -60,12 +60,12 @@ fun SettingsScreen(
     val isMockAppSet by viewModel.isMockAppSet.collectAsState()
     val isIgnoringBatteryOptimizations by viewModel.isIgnoringBatteryOptimizations.collectAsState()
     val locationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) {
         viewModel.checkStatus()
         viewModel.refreshStatusAfterTransition()
         viewModel.refreshBatteryOptimizationStatusAfterTransition()
-        if (!granted) {
+        if (!SystemCheckUtil.hasLocationPermission(context)) {
             SystemCheckUtil.openAppSettings(context)
         }
     }
@@ -140,8 +140,8 @@ fun SettingsScreen(
                 Text(stringResource(R.string.system_permissions), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(8.dp)) {
-                        StatusItem(stringResource(R.string.location_permission), hasPermission) {
-                            locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                        StatusItem(stringResource(R.string.precise_location_permission), hasPermission) {
+                            locationPermissionLauncher.launch(SystemCheckUtil.locationPermissions())
                         }
                         StatusItem(stringResource(R.string.notification_permission), hasNotificationPermission) {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
