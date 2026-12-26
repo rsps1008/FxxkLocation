@@ -44,3 +44,7 @@ A powerful and user-friendly Android application for mocking location with advan
 2. **選取模擬位置應用程式**：在「開發人員選項」中，找到「選取模擬位置應用程式」並選擇 **Fake Location**。
 3. **授予權限**：App 需要位置與通知權限才能正常運作。
 4. **電池最佳化**：建議將此 App 加入忽略電池最佳化清單，以防止服務在背景被系統中斷。
+
+## License / 授權
+
+This project is licensed under the [MIT License](LICENSE). / 本專案採用 [MIT 授權條款](LICENSE)。
