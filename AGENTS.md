@@ -150,6 +150,10 @@
   - 對外公開的隱私權政策頁面。
   - 目前內容以「資料主要保存在裝置上、沒有自有後端」為主軸，並說明定位、通知與 Google Play Services 相關使用情境。
 
+### Google Play 商店素材
+
+- `store/google-play/zh-TW/` 與 `store/google-play/en-US/` 各有四張 1080 × 1920 直式 PNG，依檔名前綴 01–04 上傳。英文版手機內的介面文案依 `app/src/main/res/values/strings.xml` 排版。
+
 ### ViewModel 層
 
 - `app/src/main/java/com/rsps1008/fxxklocation/viewmodel/MainViewModel.kt`
