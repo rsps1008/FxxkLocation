@@ -54,9 +54,17 @@
 ### 常用指令
 
 - 建置 Debug：`.\gradlew.bat assembleDebug`
-- 建置 Release：`.\gradlew.bat assembleRelease`（`release` 已啟用 R8 程式碼最小化與資源縮減 `isMinifyEnabled = true`、`isShrinkResources = true`，並在 `app/proguard-rules.pro` 設定 `-dontobfuscate` 關閉名稱混淆；注意若 Google Play Console 要求「模糊化（Obfuscation）>= 25%」，保留 `-dontobfuscate` 仍會維持 0%）
+- 建置 Release APK／AAB：`.\gradlew.bat :app:assembleRelease :app:bundleRelease`。Release 已啟用程式碼縮減、最佳化、名稱混淆及資源縮減，使用 `proguard-android-optimize.txt` 與 `app/proguard-rules.pro`。保留對應版本的 `app/build/outputs/mapping/release/mapping.txt` 供還原閃退堆疊。
 - 執行單元測試：`.\gradlew.bat testDebugUnitTest`
 - 執行儀器測試：`.\gradlew.bat connectedDebugAndroidTest`
+
+### Release R8 檢查
+
+- `MainViewModel`、`SettingsViewModel` 由 Compose `viewModel()` 建立，反射呼叫的 `(Application)` 建構子由 AndroidX Lifecycle 的 consumer rules 保護，類別仍可改名。`MainActivity` 和 `MockLocationService` 使用 AGP 根據 Manifest 產生的規則。
+- DataStore Preferences 用固定字串鍵保存設定，所用的 Protobuf 與 DataStore JNI 規則隨套件提供。AndroidX Graphics Path 也有自己的 JNI 保留規則。Google Maps／Fused Location 以 SDK API 呼叫，Google Play services 的基礎相依套件隨附執行期規則。Navigation 傳遞帶入的 `kotlinx-serialization-core` 也有自己的 consumer rules。
+- App 的 Nominatim JSON 以明確的 `lat`／`lon` 欄位解析，內部 data class 無反射序列化用途。App 程式碼無按名稱查資源、自有 JNI 或 WebView JavaScript bridge，資源透過 `R` 或 XML 引用。目前無需額外的 `-keep`、`@Keep` 或資源保留檔。可用 Release 的 `configuration.txt`、`seeds.txt`、`mapping.txt` 和 `resources.txt` 重新核對。
+- 2.2 重新開啟名稱混淆後，`assembleRelease`、`bundleRelease`、`testDebugUnitTest` 與 `lintRelease` 均通過。Release 產物確認兩個 ViewModel 已改名且保留建構子，Manifest 入口、啟動圖示與通知圖示仍在 APK 內。
+- 發布前以實際發行簽署的安裝包驗證主畫面與設定頁、從前一版升級後的設定與座標、地圖圖磚與標記、搜尋、模擬啟停與通知操作，並分別開關 Google Play Services 驗證 Fused 及 Android test provider。Google Maps 金鑰須涵蓋正式簽署憑證。
 
 ### 使用前置條件
 

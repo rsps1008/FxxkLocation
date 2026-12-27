@@ -1,20 +1,7 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
-
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
-
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
+# Preserve source and line information for retracing optimized Release crashes.
 -keepattributes SourceFile,LineNumberTable
 
-# Disable obfuscation while keeping R8 code shrinking and optimization enabled.
--dontobfuscate
+# AndroidX Lifecycle consumer rules retain the Application constructors used by
+# viewModel() for MainViewModel and SettingsViewModel and allow class renaming.
+# Manifest components are covered by AGP's generated rules. App resources use
+# compiled references, and Nominatim JSON is parsed with explicit field keys.
