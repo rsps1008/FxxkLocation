@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://fxxklocation.rsps1008.space/sitemap.xml
